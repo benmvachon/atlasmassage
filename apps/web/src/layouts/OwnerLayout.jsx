@@ -7,6 +7,7 @@ const OWNER_NAV_ITEMS = [
   { to: '/owner/transfers',      label: 'Transfers' },
   { to: '/owner/revenue',        label: 'Revenue' },
   { to: '/owner/sources',        label: 'Marketing' },
+  { to: '/owner/contacts',       label: 'Contacts' },
   { to: '/owner/analytics',      label: 'Analytics' },
   { to: '/owner/business',       label: 'Business Details' },
   { to: '/owner/therapists',     label: 'Therapists' },

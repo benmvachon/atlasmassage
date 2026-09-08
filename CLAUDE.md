@@ -96,7 +96,7 @@ import { jest } from '@jest/globals';
 
 ## ADRs
 
-`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0015**. Never reuse or renumber; supersede with a new ADR instead.
+`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0016**. Never reuse or renumber; supersede with a new ADR instead.
 
 ## Scaffolding origin
 
@@ -147,6 +147,19 @@ Long-form clinical essays published at `/pathology` (index) and `/pathology/:slu
 PDFs are served by `GET /api/v1/essays/:slug/pdf` (published-only, readable filename), **not** by `express.static` — only `apps/api/public/essays/images` is static.
 
 Hero images are uploaded via `POST /admin/essays/:id/hero-image` (JPEG/PNG/WebP, 8 MB), which replaces and deletes the previous file. `published_at` is owner-editable: the dashboard sends `YYYY-MM-DD`, the API anchors it to midnight UTC, and the client formats it back in UTC — keep both halves in UTC or the date shifts a day for western readers.
+
+### CRM contacts and email sequences
+
+Prospective clients captured before they book live in `contacts` (migration 057) — deliberately *not* in `users`, whose `password_hash` is `NOT NULL`. Automated nurture sequences use `sequence_enrollments` + `sequence_sends` (058). See `docs/adr/ADR-0015-crm-contacts.md`.
+
+Four rules when touching the CRM:
+
+- **Step content lives in code** (`apps/api/src/sequences/`), only step *position* is in the database. Appending a step is safe for contacts mid-sequence; inserting one in the middle is not — ship a new sequence key instead.
+- **Claim before send.** `SequenceRepository.claimStep` commits the `sequence_sends` row and the step advance *before* SMTP is attempted. Never reorder this to "send, then mark" — that trades a lost email for a duplicate one, which is the failure recipients notice.
+- **Consent is explicit and one-directional.** `contacts.consented_at` is nullable; a contact without it is visible to the owner but never enrolled and never mailed. A capture can grant consent, never revoke it. Every marketing send goes through `marketingEmailService`, which enforces the unsubscribe link, postal address, and `List-Unsubscribe` headers — don't call `emailService.send` directly for marketing mail.
+- **Exits are re-checked at send time**, not just at enrollment. Someone who books mid-sequence must not receive a later "ready to book?" step.
+
+Marketing mail should leave from `EMAIL_MARKETING_FROM` (a subdomain with its own DKIM key), separate from transactional `EMAIL_FROM`, so list complaints cannot damage delivery of booking confirmations.
 
 ## Environment variables
 

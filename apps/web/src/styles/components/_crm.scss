@@ -1,0 +1,263 @@
+@use '../abstracts/variables' as *;
+
+// ── Lead capture form ─────────────────────────────────────────────────────────
+// One component, four placements (essay, footer, out-of-area, and any future
+// surface). Modifiers below adjust it for the ground it sits on rather than
+// each placement re-styling the form from scratch.
+
+.capture {
+  border: 1px solid $color-border;
+  border-radius: $border-radius-md;
+  padding: $space-6;
+  background: $color-bg-alt;
+
+  &__heading {
+    font-family: $font-family-base;
+    font-size: $font-size-lg;
+    margin: 0 0 $space-2;
+    color: $color-text;
+  }
+
+  &__blurb {
+    font-size: $font-size-sm;
+    color: $color-text-muted;
+    margin: 0 0 $space-4;
+    line-height: $line-height-base;
+  }
+
+  &__fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-2;
+  }
+
+  &__input {
+    flex: 1 1 12rem;
+    min-width: 0;
+    padding: $space-3;
+    font-family: $font-family-ui;
+    font-size: $font-size-sm;
+    color: $color-text;
+    background: $color-white;
+    border: 1px solid $color-border;
+    border-radius: $border-radius-sm;
+    transition: box-shadow $transition-fast, border-color $transition-fast;
+
+    &:focus {
+      outline: none;
+      border-color: $color-primary;
+      box-shadow: $focus-shadow-sm;
+    }
+  }
+
+  &__submit {
+    flex: 0 0 auto;
+  }
+
+  &__consent {
+    display: flex;
+    align-items: flex-start;
+    gap: $space-2;
+    margin-top: $space-3;
+    font-size: $font-size-xs;
+    color: $color-text-muted;
+    line-height: 1.5;
+    cursor: pointer;
+
+    input {
+      margin-top: 0.15rem;
+      flex: 0 0 auto;
+    }
+  }
+
+  &__notice {
+    margin: $space-3 0 0;
+    font-size: $font-size-xs;
+    color: $color-text-muted;
+  }
+
+  &__error {
+    margin: $space-3 0 0;
+    font-size: $font-size-sm;
+    color: $color-error;
+  }
+
+  &__success {
+    margin: 0;
+    font-size: $font-size-sm;
+    color: $color-success;
+  }
+
+  &--done {
+    background: $color-success-bg;
+    border-color: rgba($color-success, 0.3);
+  }
+
+  // Sits between the essay body and its footer actions, so it needs air above
+  // and below rather than reading as part of the prose.
+  &--essay {
+    margin: $space-10 0;
+  }
+
+  // The footer ground is dark; the form inverts to sit on it.
+  &--footer {
+    background: transparent;
+    border-color: rgba($color-accent, 0.25);
+    margin-bottom: $space-6;
+
+    .capture__heading { color: $color-accent; }
+    .capture__blurb,
+    .capture__notice,
+    .capture__consent { color: rgba($color-accent, 0.75); }
+
+    // The success state keeps this variant's transparent background (it is
+    // declared later than &--done), so the confirmation text has to be legible
+    // against the dark footer rather than against the light success panel.
+    &.capture--done { border-color: rgba($color-badge-success-border, 0.4); }
+    .capture__success { color: $color-badge-success-border; }
+  }
+
+  // Inside the booking modal footer, where vertical space is tight.
+  &--out-of-area {
+    margin: $space-3 0;
+    padding: $space-4;
+    text-align: left;
+  }
+}
+
+// ── Owner contacts dashboard ──────────────────────────────────────────────────
+
+.crm-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-4;
+  margin-bottom: $space-6;
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: $space-1;
+    font-size: $font-size-xs;
+    color: $color-text-muted;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+
+    select,
+    input {
+      font-family: $font-family-ui;
+      font-size: $font-size-sm;
+      text-transform: none;
+      letter-spacing: normal;
+      color: $color-text;
+      padding: $space-2 $space-3;
+      border: 1px solid $color-border;
+      border-radius: $border-radius-sm;
+      background: $color-white;
+
+      &:focus {
+        outline: none;
+        border-color: $color-primary;
+        box-shadow: $focus-shadow-sm;
+      }
+    }
+
+    &--grow {
+      flex: 1 1 16rem;
+    }
+  }
+}
+
+// The table is wide on a narrow screen; it scrolls inside its own container so
+// the page body never scrolls sideways.
+.crm-table-wrap {
+  overflow-x: auto;
+  border: 1px solid $color-border;
+  border-radius: $border-radius-md;
+  background: $color-white;
+}
+
+.crm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: $font-family-ui;
+  font-size: $font-size-sm;
+
+  th,
+  td {
+    padding: $space-3 $space-4;
+    text-align: left;
+    border-bottom: 1px solid $color-border;
+    white-space: nowrap;
+  }
+
+  th {
+    font-size: $font-size-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: $color-text-muted;
+    background: $color-bg-alt;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  tbody tr:hover {
+    background: $color-primary-tint-xs;
+  }
+
+  // Free-text detail (essay slug, town) is the one column allowed to wrap and
+  // truncate rather than widening the table indefinitely.
+  &__detail {
+    white-space: normal;
+    max-width: 16rem;
+    color: $color-text-muted;
+  }
+}
+
+.crm-badge {
+  display: inline-block;
+  margin-left: $space-2;
+  padding: 0.1rem $space-2;
+  font-size: $font-size-xs;
+  border-radius: $border-radius-full;
+  background: $color-primary-tint-md;
+  color: $color-primary-dark;
+}
+
+.crm-status {
+  display: inline-block;
+  padding: 0.1rem $space-2;
+  font-size: $font-size-xs;
+  border-radius: $border-radius-full;
+  border: 1px solid transparent;
+
+  &--in {
+    background: $color-badge-success-bg;
+    color: $color-badge-success-text;
+    border-color: $color-badge-success-border;
+  }
+
+  // Captured but never opted in — visible to the owner, never mailed.
+  &--pending {
+    background: $color-badge-warning-bg;
+    color: $color-badge-warning-text;
+  }
+
+  &--out {
+    background: $color-badge-error-bg;
+    color: $color-badge-error-text;
+    border-color: $color-badge-error-border;
+  }
+}
+
+.crm-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-4;
+  margin-top: $space-4;
+  font-family: $font-family-ui;
+  font-size: $font-size-sm;
+  color: $color-text-muted;
+}

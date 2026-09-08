@@ -6,7 +6,15 @@
   background-color: $color-text;
   color: $color-bg;
 
+  // Now stacks the newsletter signup above the copyright/nav row, so __inner is
+  // a column and __meta carries the row layout the footer used to have.
   &__inner {
+    display: flex;
+    flex-direction: column;
+    gap: $space-4;
+  }
+
+  &__meta {
     display: flex;
     align-items: center;
     justify-content: space-between;

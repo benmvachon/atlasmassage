@@ -51,6 +51,11 @@ export const config = {
     user: optional('EMAIL_USER', ''),
     password: optional('EMAIL_PASSWORD', ''),
     from: optional('EMAIL_FROM', 'noreply@atlasmassage.com'),
+    // Marketing mail should leave from a separate address — ideally on a
+    // subdomain with its own DKIM key — so complaints against the sequence
+    // cannot damage delivery of booking confirmations. Falls back to `from`
+    // when unset so a missing env var never blocks a send.
+    marketingFrom: optional('EMAIL_MARKETING_FROM', ''),
   },
 
   sms: {
@@ -65,5 +70,9 @@ export const config = {
 
   app: {
     url: optional('APP_URL', 'http://localhost:5173'),
+    // The business's local timezone. Used to keep marketing sends inside
+    // daytime hours — the reminder worker ticks hourly, so without this a
+    // contact who signs up at 3am gets their welcome email at 3am.
+    timezone: optional('APP_TIMEZONE', 'America/New_York'),
   },
 };

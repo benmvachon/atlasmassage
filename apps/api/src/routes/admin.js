@@ -5,6 +5,7 @@ import multer from 'multer';
 import * as adminController from '../controllers/adminController.js';
 import * as testimonialController from '../controllers/testimonialController.js';
 import * as essayController from '../controllers/essayController.js';
+import * as contactController from '../controllers/contactController.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import {
   bookingRestrictionsRules,
@@ -27,6 +28,7 @@ import {
   travelSettingsRules,
   validate,
 } from '../validators/adminValidators.js';
+import { contactListRules } from '../validators/contactValidators.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -164,5 +166,12 @@ router.put('/essays/:id', essayUpdateRules, validate, essayController.updateEssa
 router.post('/essays/:id/pdf', uploadEssayPdf, essayController.uploadEssayPdf);
 router.post('/essays/:id/hero-image', uploadEssayHeroImage, essayController.uploadEssayHeroImage);
 router.delete('/essays/:id', essayController.deleteEssay);
+
+// ── CRM contacts ──────────────────────────────────────────────────────────────
+// Read-only. Contacts are created by the public capture endpoint and removed
+// only by unsubscribing, so there is deliberately no owner-side write here.
+router.get('/contacts', contactListRules, validate, contactController.listContacts);
+router.get('/contacts/stats', contactController.contactStats);
+router.get('/contacts/export.csv', contactListRules, validate, contactController.exportContacts);
 
 export default router;

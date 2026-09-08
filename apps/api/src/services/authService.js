@@ -1,6 +1,8 @@
 import bcrypt from 'bcrypt';
 import { UserRepository } from '../repositories/userRepository.js';
 import { RefreshTokenRepository } from '../repositories/refreshTokenRepository.js';
+import { ContactRepository } from '../repositories/contactRepository.js';
+import { logger } from '../logging/logger.js';
 import {
   issueAccessToken,
   generateRefreshToken,
@@ -20,6 +22,7 @@ export class AuthService {
   constructor(pool) {
     this.users = new UserRepository(pool);
     this.refreshTokens = new RefreshTokenRepository(pool);
+    this.contacts = new ContactRepository(pool);
   }
 
   async register({ email, password, firstName, lastName, phone }) {
@@ -36,6 +39,15 @@ export class AuthService {
       lastName,
       phone,
     });
+
+    // If this address was captured as a lead first, mark it converted. Purely
+    // bookkeeping for the CRM dashboard — a failure here must never cost the
+    // user their registration, so it is swallowed rather than propagated.
+    try {
+      await this.contacts.linkUser(user.email, user.id);
+    } catch (err) {
+      logger.warn('contact_link_user_failed', { userId: user.id, message: err.message });
+    }
 
     return this._buildTokenPair(user);
   }

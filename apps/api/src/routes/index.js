@@ -14,6 +14,7 @@ import testimonialsRoutes from './testimonials.js';
 import giftCardRoutes from './giftCards.js';
 import anatomyRoutes from './anatomy.js';
 import essayRoutes from './essays.js';
+import contactRoutes from './contacts.js';
 import debugRoutes from './debug.js';
 
 const router = Router();
@@ -32,6 +33,7 @@ router.use('/testimonials', testimonialsRoutes);
 router.use('/gift-cards', giftCardRoutes);
 router.use('/anatomy', anatomyRoutes);
 router.use('/essays', essayRoutes);
+router.use('/contacts', contactRoutes);
 
 if (config.env !== 'production') {
   router.use('/debug', (req, res, next) => {

@@ -12,7 +12,11 @@ function createTransport() {
   });
 }
 
-export async function send({ to, subject, html }) {
+// `from` and `headers` are overridable so marketing mail can be sent from a
+// separate address and carry List-Unsubscribe. Transactional callers pass
+// neither and are unaffected. See docs/adr/ADR-0015-crm-contacts.md for why the
+// two streams are kept apart.
+export async function send({ to, subject, html, from, headers }) {
   const transport = createTransport();
   if (!transport) {
     // No SMTP configured — log the email so developers can see reset links locally
@@ -20,7 +24,13 @@ export async function send({ to, subject, html }) {
     return;
   }
   try {
-    await transport.sendMail({ from: config.email.from, to, subject, html });
+    await transport.sendMail({
+      from: from || config.email.from,
+      to,
+      subject,
+      html,
+      ...(headers && { headers }),
+    });
     logger.info('email_sent', { to, subject });
   } catch (err) {
     logger.error('email_failed', { to, subject, message: err.message });

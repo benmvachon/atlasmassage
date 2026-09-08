@@ -1,4 +1,4 @@
-import { api } from './api.js';
+import { api, requestBlob } from './api.js';
 
 export const adminService = {
   // Dashboard summary
@@ -128,6 +128,32 @@ export const adminService = {
     if (page) params.set('page', String(page));
     if (limit) params.set('limit', String(limit));
     return api.get(`/admin/audit-logs?${params}`);
+  },
+
+  // CRM contacts
+  listContacts: ({ source, search, limit, offset } = {}) => {
+    const params = new URLSearchParams();
+    if (source) params.set('source', source);
+    if (search) params.set('search', search);
+    if (limit) params.set('limit', String(limit));
+    if (offset) params.set('offset', String(offset));
+    return api.get(`/admin/contacts?${params}`);
+  },
+  getContactStats: () => api.get('/admin/contacts/stats'),
+  downloadContactsCsv: async ({ source, search } = {}) => {
+    const params = new URLSearchParams();
+    if (source) params.set('source', source);
+    if (search) params.set('search', search);
+
+    const blob = await requestBlob(`/admin/contacts/export.csv?${params}`);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `atlas-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
   },
 
   // Transfer requests

@@ -9,6 +9,8 @@ import { paymentService } from '../services/paymentService.js';
 import { membershipService } from '../services/membershipService.js';
 import { giftCardService } from '../services/giftCardService.js';
 import { userService } from '../services/userService.js';
+import { contactService, CONTACT_SOURCES } from '../services/contactService.js';
+import ContactCaptureForm from './ContactCaptureForm.jsx';
 import { getStripePromise, stripePublishableKey } from '../services/stripe.js';
 import { ALL_SERVICES } from '../data/services.js';
 
@@ -235,6 +237,20 @@ function BookingWizard({
   const [addressState, setAddressState] = useState('');
   const [zip, setZip] = useState('');
 
+  // Marketing opt-in, separate from the booking itself. Typing an email into a
+  // booking form is not consent to be marketed to, so this stays unchecked and
+  // the address is only ever enrolled in a sequence when the visitor ticks it.
+  const [marketingConsent, setMarketingConsent] = useState(false);
+  // The last (email, consent) pair sent to the CRM, so re-blurring an unchanged
+  // field does not fire a duplicate request on every focus change.
+  const lastCapturedRef = useRef(null);
+
+  // Set to the town when address validation rejects an address for being out of
+  // the travel radius. Turns a dead end into a waitlist signup — and into a map
+  // of where demand actually is, which is the input for deciding where to
+  // expand the service area next.
+  const [outOfAreaTown, setOutOfAreaTown] = useState('');
+
   // Health
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [medications, setMedications] = useState('');
@@ -334,6 +350,30 @@ function BookingWizard({
     zip.trim()
   );
 
+  // Records the address as a CRM lead as soon as it is typed, so a visitor who
+  // drops out at slot selection, consent, or payment is not lost entirely —
+  // this is the warmest lead the site produces and was previously invisible.
+  //
+  // Fire-and-forget on purpose: this is a side errand during booking, and a CRM
+  // failure must never surface as an error in the booking flow or block it.
+  // Signed-in users are skipped; they are already clients, not leads.
+  function captureLead(consent) {
+    if (user) return;
+    const trimmed = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+
+    const fingerprint = `${trimmed}|${consent}`;
+    if (lastCapturedRef.current === fingerprint) return;
+    lastCapturedRef.current = fingerprint;
+
+    contactService.capture({
+      email: trimmed,
+      firstName: name.trim().split(' ')[0] ?? '',
+      source: CONTACT_SOURCES.ABANDONED_BOOKING,
+      consent,
+    }).catch(() => { /* never interrupt booking */ });
+  }
+
   async function handleContactNext(e) {
     e.preventDefault();
     if (!name.trim()) { setError('Full name is required.'); return; }
@@ -361,8 +401,10 @@ function BookingWizard({
             ? "We're sorry — this address is outside our 20-minute travel service area."
             : "We couldn't verify this address. Please check it for typos and try again."
         );
+        setOutOfAreaTown(result.outOfServiceArea ? city.trim() : '');
         return;
       }
+      setOutOfAreaTown('');
     } catch (err) {
       setError(err.message || 'Could not verify this address. Please try again.');
       return;
@@ -379,6 +421,24 @@ function BookingWizard({
     addressState.trim() &&
     zip.trim()
   );
+
+  // Rendered under the error on whichever step rejected the address. Asking for
+  // the email here is a fair trade: the visitor gets told when Atlas reaches
+  // them, and Atlas learns which towns to expand into.
+  const outOfAreaPrompt = outOfAreaTown ? (
+    <ContactCaptureForm
+      className="capture--out-of-area"
+      nested
+      source={CONTACT_SOURCES.OUT_OF_AREA}
+      sourceDetail={outOfAreaTown}
+      heading={`We don't reach ${outOfAreaTown} yet`}
+      blurb="Leave your email and we'll let you know when we do. We use these requests to decide where to expand next."
+      submitLabel="Notify me"
+      consentMode="implicit"
+      implicitNotice="We'll only email you about this. Unsubscribe any time."
+      successMessage={`Noted — we'll be in touch if we reach ${outOfAreaTown}.`}
+    />
+  ) : null;
 
   async function handleAddressNext(e) {
     e.preventDefault();
@@ -403,8 +463,10 @@ function BookingWizard({
             ? "We're sorry — this address is outside our 20-minute travel service area."
             : "We couldn't verify this address. Please check it for typos and try again."
         );
+        setOutOfAreaTown(result.outOfServiceArea ? city.trim() : '');
         return;
       }
+      setOutOfAreaTown('');
       await userService.updateMe({
         addressLine1: addressLine1.trim(),
         addressLine2: addressLine2.trim() || null,
@@ -711,11 +773,36 @@ function BookingWizard({
                   type="email"
                   value={email}
                   onChange={e => setEmail(e.target.value)}
+                  onBlur={() => captureLead(marketingConsent)}
                   disabled={submitting}
                   autoComplete="email"
                   required
                 />
               </div>
+
+              {!user && (
+                <label className="booking-field__checkbox">
+                  <input
+                    type="checkbox"
+                    checked={marketingConsent}
+                    onChange={e => {
+                      setMarketingConsent(e.target.checked);
+                      // Re-send so a box ticked after the field was blurred
+                      // still registers. Capture is idempotent by email and
+                      // consent only ever moves forward.
+                      if (e.target.checked) captureLead(true);
+                    }}
+                    disabled={submitting}
+                  />
+                  {/* Deliberately not phrased "Email me…" — the accessible name
+                      would then collide with the Email field above it, which is
+                      ambiguous for screen-reader users navigating by label. */}
+                  <span>
+                    Send me occasional clinical writing from Atlas. No promotions,
+                    unsubscribe any time.
+                  </span>
+                </label>
+              )}
               <div className="booking-field">
                 <label className="booking-field__label" htmlFor="bm-phone">
                   Phone <span className="booking-field__optional">(optional)</span>
@@ -809,6 +896,7 @@ function BookingWizard({
 
             <div className="booking-modal__footer">
               {error && <p className="avail-modal__error" role="alert">{error}</p>}
+              {outOfAreaPrompt}
               <div className="avail-modal__actions">
                 <button
                   className="btn btn--primary"
@@ -909,6 +997,7 @@ function BookingWizard({
 
             <div className="booking-modal__footer">
               {error && <p className="avail-modal__error" role="alert">{error}</p>}
+              {outOfAreaPrompt}
               <div className="avail-modal__actions">
                 <button
                   className="btn btn--primary"

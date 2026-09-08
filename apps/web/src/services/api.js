@@ -39,6 +39,23 @@ async function request(method, path, body, { multipart = false } = {}) {
   return data;
 }
 
+// File downloads from authenticated endpoints cannot be a plain <a href>: the
+// access token lives in module state, not a cookie, so a browser navigation
+// would arrive unauthenticated and 401. Fetch with the header, then hand the
+// blob to the caller to save.
+export async function requestBlob(path) {
+  const headers = {};
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+
+  const res = await fetch(`${BASE_URL}${path}`, { headers, credentials: 'include' });
+  if (!res.ok) {
+    const err = new Error('Download failed');
+    err.status = res.status;
+    throw err;
+  }
+  return res.blob();
+}
+
 export const api = {
   get: path => request('GET', path),
   post: (path, body) => request('POST', path, body),

@@ -5,6 +5,8 @@ import { useEssayMarkdown } from '../hooks/useEssayMarkdown.js';
 import { essayService } from '../services/essayService.js';
 import { formatPublishedDate } from '../utils/essayMarkdown.js';
 import EssayBody from '../components/EssayBody.jsx';
+import ContactCaptureForm from '../components/ContactCaptureForm.jsx';
+import { CONTACT_SOURCES } from '../services/contactService.js';
 
 // Only top-level sections go in the contents nav — listing every h3 as well
 // makes it longer than the essay is deep.
@@ -100,6 +102,24 @@ export default function EssayPage() {
         <Contents headings={headings} />
 
         <EssayBody html={html} />
+
+        {/* Offered, not gated. The essay itself stays fully public — it is the
+            SEO surface and the reason people trust the practice — while the
+            PDF-by-email is the exchange for an address. A reader who has got
+            this far is the highest-intent lead the site produces. */}
+        {essay.pdf_path && (
+          <ContactCaptureForm
+            className="capture--essay"
+            source={CONTACT_SOURCES.ESSAY_PDF}
+            sourceDetail={essay.slug}
+            heading="Want this as a PDF?"
+            blurb="We'll email you a copy to keep, or to pass along to whoever needs it."
+            submitLabel="Email it to me"
+            consentMode="checkbox"
+            successMessage="Sent — check your inbox for the PDF."
+            askName
+          />
+        )}
 
         <footer className="essay__footer">
           {essay.pdf_path && (

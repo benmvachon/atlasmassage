@@ -34,11 +34,13 @@ import MarketingAnalyticsPage from '../pages/owner/MarketingAnalyticsPage.jsx';
 import TransferRequestsPage from '../pages/owner/TransferRequestsPage.jsx';
 import TestimonialsManagementPage from '../pages/owner/TestimonialsManagementPage.jsx';
 import EssaysManagementPage from '../pages/owner/EssaysManagementPage.jsx';
+import ContactsPage from '../pages/owner/ContactsPage.jsx';
 import AuditLogsPage from '../pages/owner/AuditLogsPage.jsx';
 import FeedbackPage from '../pages/FeedbackPage.jsx';
 import GuestManagePage from '../pages/GuestManagePage.jsx';
 import GiftCardsPage from '../pages/GiftCardsPage.jsx';
 import GiftCardSuccessPage from '../pages/GiftCardSuccessPage.jsx';
+import UnsubscribedPage from '../pages/UnsubscribedPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 
 export default function AppRoutes() {
@@ -58,6 +60,7 @@ export default function AppRoutes() {
         <Route path="/booking/manage" element={<GuestManagePage />} />
         <Route path="/gift-cards" element={<GiftCardsPage />} />
         <Route path="/gift-cards/success" element={<GiftCardSuccessPage />} />
+        <Route path="/unsubscribed" element={<UnsubscribedPage />} />
       </Route>
 
       <Route element={<AuthLayout />}>
@@ -84,6 +87,7 @@ export default function AppRoutes() {
         <Route path="/owner/revenue" element={<RevenueDashboardPage />} />
         <Route path="/owner/sources" element={<MarketingSourcesPage />} />
         <Route path="/owner/analytics" element={<MarketingAnalyticsPage />} />
+        <Route path="/owner/contacts" element={<ContactsPage />} />
         <Route path="/owner/business" element={<BusinessDetailsPage />} />
         <Route path="/owner/therapists" element={<TherapistManagementPage />} />
         <Route path="/owner/testimonials" element={<TestimonialsManagementPage />} />

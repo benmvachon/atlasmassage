@@ -354,6 +354,31 @@
     border: 1px solid $color-border;
     border-radius: $border-radius-sm;
   }
+
+  // Marketing opt-in beneath the email field. Carries only this class, not the
+  // .booking-field base, so it declares its own layout rather than inheriting
+  // the block's column flex.
+  &__checkbox {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: $space-2;
+    margin-bottom: $space-4;
+    font-family: $font-family-ui;
+    font-size: $font-size-xs;
+    line-height: 1.5;
+    color: $color-text-muted;
+    cursor: pointer;
+
+    input {
+      flex-shrink: 0;
+      margin-top: 2px;
+      width: 16px;
+      height: 16px;
+      accent-color: $color-primary;
+      cursor: pointer;
+    }
+  }
 }
 
 .booking-membership-banner {
