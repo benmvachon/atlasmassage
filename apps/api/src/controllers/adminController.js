@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import Stripe from 'stripe';
+import { STRIPE_API_VERSION } from '../services/stripeHelpers.js';
 import { getPool } from '../database/pool.js';
 import { config } from '../config/index.js';
 import { AppointmentRepository } from '../repositories/appointmentRepository.js';
@@ -14,7 +15,7 @@ import { AppError } from '../middleware/errorHandler.js';
 
 function getStripe() {
   if (!config.stripe.secretKey) return null;
-  return new Stripe(config.stripe.secretKey, { apiVersion: '2024-06-20' });
+  return new Stripe(config.stripe.secretKey, { apiVersion: STRIPE_API_VERSION });
 }
 
 const BCRYPT_ROUNDS = 12;

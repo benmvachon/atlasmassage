@@ -8,15 +8,16 @@
  *   4. Webhook event processing     (payment_intent.succeeded, invoice renewal,
  *                                    subscription deletion)
  *
- * Card interactions use Stripe's hosted CardElement iframe in test mode.
+ * Card interactions use Stripe's hosted Payment Element iframe in test mode.
  * Tests that need a pre-existing saved card use the /debug/attach-test-card
  * endpoint rather than driving the add-card UI twice.
  *
- * Stripe iframe selectors (confirmed from Stripe.js v3 / @stripe/stripe-js v9):
- *   - Frame title : "Secure card payment input frame"
- *   - cardnumber  : input[name="cardnumber"]
- *   - expiry      : input[name="exp-date"]
+ * Payment Element iframe selectors:
+ *   - Frame title : "Secure payment input frame"
+ *   - number      : input[name="number"]
+ *   - expiry      : input[name="expiry"]
  *   - cvc         : input[name="cvc"]
+ *   - postalCode  : input[name="postalCode"] (shown for US cards)
  */
 import { test, expect } from '@playwright/test';
 import { ACCOUNTS, DATES, getAuthState, loginInBrowser, setAvailability, deleteAvailability, cancelAppointment, drawSignature, mockValidateAddress, debugHeaders } from './helpers.js';
@@ -39,21 +40,23 @@ const PAY_MONTH     = 11;
 const createdApptIds  = [];
 let   activeMembershipId = null;
 
-// ── Fill Stripe CardElement ───────────────────────────────────────────────────
+// ── Fill Stripe Payment Element ───────────────────────────────────────────────
 
-async function fillStripeCard(page, { number = '4242424242424242', expiry = '1226', cvc = '123', zip = '10001' } = {}) {
-  const frame = page.frameLocator('[title="Secure card payment input frame"]');
-  const cardInput = frame.locator('input[name="cardnumber"]');
+const PAYMENT_FRAME = '[title="Secure payment input frame"]';
+
+async function fillStripeCard(page, { number = '4242424242424242', expiry = '1230', cvc = '123', zip = '10001' } = {}) {
+  const frame = page.frameLocator(PAYMENT_FRAME);
+  const cardInput = frame.locator('input[name="number"]');
   await cardInput.waitFor({ state: 'visible', timeout: 15000 });
   // Use click + pressSequentially so Stripe's keyboard-event handlers fire
   await cardInput.click();
   await cardInput.pressSequentially(number, { delay: 30 });
-  await frame.locator('input[name="exp-date"]').click();
-  await frame.locator('input[name="exp-date"]').pressSequentially(expiry, { delay: 30 });
+  await frame.locator('input[name="expiry"]').click();
+  await frame.locator('input[name="expiry"]').pressSequentially(expiry, { delay: 30 });
   await frame.locator('input[name="cvc"]').click();
   await frame.locator('input[name="cvc"]').pressSequentially(cvc, { delay: 30 });
-  // Postal code field is shown by default (hidePostalCode not set in CARD_ELEMENT_OPTIONS)
-  const postalInput = frame.locator('input[name="postal"]');
+  // Postal code appears once the country is US (the default for a US browser locale)
+  const postalInput = frame.locator('input[name="postalCode"]');
   if (await postalInput.count() > 0) {
     await postalInput.click();
     await postalInput.pressSequentially(zip, { delay: 30 });
@@ -110,27 +113,27 @@ test('settings: Payment Methods section is accessible from the nav', async ({ pa
   await expect(page.locator('.settings-section__title').filter({ hasText: 'Payment Methods' })).toBeVisible();
 });
 
-test('settings: shows "No cards saved" when the list is empty', async ({ page }) => {
+test('settings: shows "No payment methods saved" when the list is empty', async ({ page }) => {
   await openSettingsSection(page, 'Payment Methods');
-  await expect(page.locator('.settings-empty')).toContainText('No cards saved');
+  await expect(page.locator('.settings-empty')).toContainText('No payment methods saved');
 });
 
-test('settings: "+ Add Card" reveals a form containing the Stripe CardElement', async ({ page }) => {
+test('settings: "+ Add Payment Method" reveals a form containing the Stripe Payment Element', async ({ page }) => {
   await openSettingsSection(page, 'Payment Methods');
-  await page.click('button:has-text("+ Add Card")');
+  await page.click('button:has-text("+ Add Payment Method")');
   await expect(page.locator('.settings-add-card')).toBeVisible();
   // Stripe iframe should appear inside the form
-  await expect(page.locator('[title="Secure card payment input frame"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator(PAYMENT_FRAME)).toBeVisible({ timeout: 10000 });
 });
 
 test('settings: adding a test card saves it and shows the last four digits', async ({ page }) => {
   await openSettingsSection(page, 'Payment Methods');
-  await page.click('button:has-text("+ Add Card")');
-  await page.waitForSelector('[title="Secure card payment input frame"]');
+  await page.click('button:has-text("+ Add Payment Method")');
+  await page.waitForSelector(PAYMENT_FRAME);
 
   await fillStripeCard(page);
 
-  // Wait for Save Card to become active (Stripe validates the card before enabling)
+  // Wait for Save to become active (Stripe validates the card before enabling)
   await page.waitForFunction(() => {
     const btn = document.querySelector('.settings-add-card button[type="submit"]');
     return btn && !btn.disabled;
@@ -198,7 +201,7 @@ test('booking modal: payment section is shown with a card option for authenticat
   await expect(page.locator('.booking-pm-option').first()).toBeVisible({ timeout: 15000 });
 });
 
-test('booking modal: selecting "Enter a new card" shows the Stripe CardElement', async ({ page }) => {
+test('booking modal: selecting "Add a new payment method" shows the Stripe Payment Element', async ({ page }) => {
   await loginInBrowser(page, ACCOUNTS.client);
   await page.goto(`/booking?year=${PAY_YEAR}&month=${PAY_MONTH}&therapistId=${SARAH_ID}`);
   await page.waitForSelector('.avail-calendar');
@@ -207,11 +210,11 @@ test('booking modal: selecting "Enter a new card" shows the Stripe CardElement',
   await page.locator('button.slot-btn').first().click();
   await page.waitForSelector('[role="dialog"][aria-labelledby="booking-modal-title"]');
 
-  // Select "Enter a new card"
+  // Select "Add a new payment method"
   await page.locator('.booking-pm-option input[value="new"]').click();
 
   await expect(page.locator('.booking-card-element')).toBeVisible();
-  await expect(page.locator('[title="Secure card payment input frame"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator(PAYMENT_FRAME)).toBeVisible({ timeout: 10000 });
 });
 
 test('booking modal: guest booking with a new test card completes successfully', async ({ page, request }) => {
@@ -250,7 +253,7 @@ test('booking modal: guest booking with a new test card completes successfully',
   await page.locator('.avail-modal__actions .btn--primary').click();
 
   // Step 4: Payment — new card is pre-selected for guests
-  await page.waitForSelector('[title="Secure card payment input frame"]');
+  await page.waitForSelector(PAYMENT_FRAME);
   await fillStripeCard(page);
 
   // Intercept the appointment creation to capture the ID for afterAll cleanup
@@ -325,12 +328,12 @@ test('memberships page: "Join Now" opens payment modal with plan info', async ({
   // Payment step shown directly (initialPlan is set)
   await expect(page.locator('.membership-checkout__plan-name')).toBeVisible();
 
-  // Select "Enter a new card" to trigger the CardElement
+  // Select "Add a new payment method" to show the Payment Element
   const newCardOpt = page.locator('.booking-pm-option input[value="new"]');
   await newCardOpt.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
   if (await newCardOpt.count()) await newCardOpt.click();
 
-  await expect(page.locator('[title="Secure card payment input frame"]')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator(PAYMENT_FRAME)).toBeVisible({ timeout: 10000 });
 });
 
 test('memberships: subscribing with a test card creates an active membership', async ({ page }) => {
@@ -341,12 +344,12 @@ test('memberships: subscribing with a test card creates an active membership', a
   await page.locator('button:has-text("Join Now")').first().click();
   await page.waitForSelector('.modal-overlay, [role="dialog"]');
 
-  // Ensure "Enter a new card" is selected (saved cards may be pre-selected)
+  // Ensure "Add a new payment method" is selected (saved cards may be pre-selected)
   const newCardOpt = page.locator('.booking-pm-option input[value="new"]');
   await newCardOpt.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
   if (await newCardOpt.count()) await newCardOpt.click();
 
-  await page.waitForSelector('[title="Secure card payment input frame"]');
+  await page.waitForSelector(PAYMENT_FRAME);
   await fillStripeCard(page);
   await page.waitForFunction(() => {
     const btn = document.querySelector('[type="submit"]:not([disabled])');
@@ -402,9 +405,29 @@ test('memberships: cancelling the membership updates its status', async ({ page,
   page.once('dialog', dialog => dialog.accept());
   await page.click('button:has-text("Cancel Membership")');
 
-  await expect(page.locator('.membership-status__badge, .membership-cancelled, p:has-text("don\'t have an active")')
-    .first()
-  ).toBeVisible({ timeout: 10000 });
+  // Cancelling keeps the paid-for month: the membership stays active until
+  // the period ends, and the page says when.
+  await expect(page.locator('p:has-text("Your membership is cancelled and ends on")')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('button:has-text("Cancel Membership")')).toHaveCount(0);
+
+  // Simulate the end of the billing period, when Stripe deletes the
+  // subscription, so later tests can subscribe again.
+  if (activeMembershipId) {
+    const listRes = await request.get('/api/v1/memberships', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const ending = (await listRes.json()).data.memberships.find(m => m.id === activeMembershipId);
+    await request.post('/api/v1/debug/stripe-event', {
+      data: {
+        event: {
+          id: 'evt_test_period_end',
+          type: 'customer.subscription.deleted',
+          data: { object: { id: ending.stripe_subscription_id } },
+        },
+      },
+      headers: debugHeaders(),
+    });
+  }
   activeMembershipId = null; // cleaned up; afterAll doesn't need to re-cancel
 });
 

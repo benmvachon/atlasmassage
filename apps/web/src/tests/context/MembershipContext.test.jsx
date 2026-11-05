@@ -17,15 +17,17 @@ const MOCK_USER = { id: 'u1', email: 'jane@example.com' };
 
 const ACTIVE_MEM   = { id: 'm1', plan_id: 'p1', status: 'active',    plan_name: 'Wellness' };
 const INACTIVE_MEM = { id: 'm2', plan_id: 'p2', status: 'cancelled', plan_name: 'Basic'    };
+const PAST_DUE_MEM = { id: 'm3', plan_id: 'p3', status: 'past_due',  plan_name: 'Unlimited' };
 
 function Consumer() {
-  const { memberships, activeMembership, loading, error, subscribe, cancel } = useMembership();
+  const { memberships, activeMembership, currentMembership, loading, error, subscribe, cancel } = useMembership();
   return (
     <div>
       <div data-testid="loading">{String(loading)}</div>
       <div data-testid="error">{error ?? 'none'}</div>
       <div data-testid="count">{memberships.length}</div>
       <div data-testid="active">{activeMembership?.plan_name ?? 'none'}</div>
+      <div data-testid="current">{currentMembership?.plan_name ?? 'none'}</div>
       <button onClick={() => subscribe('plan-id')}>Subscribe</button>
       <button onClick={() => cancel('m1')}>Cancel</button>
     </div>
@@ -58,6 +60,15 @@ describe('MembershipProvider — loading', () => {
     wrap();
     await waitFor(() => expect(screen.getByTestId('loading')).toHaveTextContent('false'));
     expect(screen.getByTestId('active')).toHaveTextContent('Wellness');
+  });
+
+  it('treats a past-due membership as current but not active', async () => {
+    membershipService.getMyMemberships.mockResolvedValue({
+      data: { memberships: [INACTIVE_MEM, PAST_DUE_MEM] },
+    });
+    wrap();
+    await waitFor(() => expect(screen.getByTestId('current')).toHaveTextContent('Unlimited'));
+    expect(screen.getByTestId('active')).toHaveTextContent('none');
   });
 
   it('sets error when getMyMemberships fails', async () => {

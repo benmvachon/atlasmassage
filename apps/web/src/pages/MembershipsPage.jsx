@@ -32,7 +32,7 @@ function perSessionLabel(priceCents, creditsPerMonth) {
 
 export default function MembershipsPage() {
   const { user } = useAuth();
-  const { activeMembership } = useMembership();
+  const { currentMembership: activeMembership } = useMembership();
   const navigate = useNavigate();
 
   const { data: plans, loading: plansLoading, error: plansError } = useAsync(

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useMembership } from '../context/MembershipContext.jsx';
 import { useAsync } from '../hooks/useAsync.js';
@@ -10,7 +10,10 @@ import MembershipModal from '../components/MembershipModal.jsx';
 import NotificationPrefsSection from '../components/NotificationPrefsSection.jsx';
 import { userService } from '../services/userService.js';
 import { paymentService } from '../services/paymentService.js';
-import { getStripePromise, stripePublishableKey } from '../services/stripe.js';
+import {
+  getStripePromise, stripePublishableKey, SETUP_ELEMENTS_OPTIONS, confirmNewPaymentMethod,
+} from '../services/stripe.js';
+import { paymentMethodParts } from '../utils/paymentMethods.js';
 
 const ALL_SECTIONS = [
   { key: 'profile',       label: 'Profile',          clientOnly: false },
@@ -19,18 +22,6 @@ const ALL_SECTIONS = [
   { key: 'membership',    label: 'Membership',        clientOnly: true  },
   { key: 'payment',       label: 'Payment Methods',   clientOnly: true  },
 ];
-
-const CARD_ELEMENT_OPTIONS = {
-  style: {
-    base: {
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '16px',
-      color: '#1a1a2e',
-      '::placeholder': { color: '#6b7280' },
-    },
-    invalid: { color: '#dc2626' },
-  },
-};
 
 // ── Add card form (must be inside <Elements>) ─────────────────────────────────
 
@@ -46,17 +37,14 @@ function AddCardForm({ onSuccess, onCancel }) {
     setLoading(true);
     setError('');
     try {
-      const { data } = await paymentService.createSetupIntent();
-      const cardElement = elements.getElement(CardElement);
-      const { setupIntent, error: stripeError } = await stripe.confirmCardSetup(
-        data.clientSecret,
-        { payment_method: { card: cardElement } }
-      );
-      if (stripeError) throw new Error(stripeError.message);
-      await paymentService.addPaymentMethod(setupIntent.payment_method);
+      const stripePaymentMethodId = await confirmNewPaymentMethod(stripe, elements, async () => {
+        const { data } = await paymentService.createSetupIntent();
+        return data.clientSecret;
+      });
+      await paymentService.addPaymentMethod(stripePaymentMethodId);
       onSuccess();
     } catch (err) {
-      setError(err.message || 'Failed to add card.');
+      setError(err.message || 'Failed to add payment method.');
     } finally {
       setLoading(false);
     }
@@ -65,12 +53,12 @@ function AddCardForm({ onSuccess, onCancel }) {
   return (
     <form className="settings-add-card" onSubmit={handleSubmit}>
       <div className="settings-card-element">
-        <CardElement options={CARD_ELEMENT_OPTIONS} />
+        <PaymentElement />
       </div>
       {error && <p className="settings-error" role="alert">{error}</p>}
       <div className="settings-row settings-row--gap">
         <button type="submit" className="btn btn--primary btn--sm" disabled={loading || !stripe}>
-          {loading ? 'Saving…' : 'Save Card'}
+          {loading ? 'Saving…' : 'Save'}
         </button>
         <button type="button" className="btn btn--ghost btn--sm" onClick={onCancel}>Cancel</button>
       </div>
@@ -245,15 +233,23 @@ function SecuritySection() {
 
 // ── Membership section ────────────────────────────────────────────────────────
 
+// DATE columns arrive as UTC midnight; format in UTC or they shift a day west.
+function formatUtcDate(value) {
+  return new Date(value).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
 function MembershipSection() {
-  const { activeMembership, loading, error, cancel } = useMembership();
+  const { currentMembership: activeMembership, loading, error, cancel } = useMembership();
   const [showModal, setShowModal]   = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
 
   async function handleCancel() {
     if (!activeMembership) return;
-    if (!window.confirm('Cancel your membership? You will retain access until the end of the current billing period.')) return;
+    const message = activeMembership.status === 'past_due'
+      ? 'Cancel your membership? It will end immediately and your remaining credits will be forfeited.'
+      : 'Cancel your membership? You will retain access until the end of the current billing period.';
+    if (!window.confirm(message)) return;
     setCancelling(true);
     setCancelError('');
     try {
@@ -302,8 +298,27 @@ function MembershipSection() {
               <dt>Member since</dt>
               <dd>{new Date(activeMembership.start_date).toLocaleDateString()}</dd>
             </div>
+            {activeMembership.current_period_end && !activeMembership.cancel_at_period_end && activeMembership.status === 'active' && (
+              <div>
+                <dt>Renews on</dt>
+                <dd>{formatUtcDate(activeMembership.current_period_end)}</dd>
+              </div>
+            )}
           </dl>
-          {activeMembership.status === 'active' && (
+          {activeMembership.status === 'past_due' && (
+            <p className="settings-error" role="alert">
+              Your last membership payment didn&apos;t go through. We&apos;ll retry it automatically — check
+              the email from us for a link to update your payment details. Your credits can be used again
+              once the payment succeeds.
+            </p>
+          )}
+          {activeMembership.cancel_at_period_end && (
+            <p className="settings-muted">
+              Your membership is cancelled and ends on {formatUtcDate(activeMembership.end_date ?? activeMembership.current_period_end)}.
+              You can keep using your remaining credits until then.
+            </p>
+          )}
+          {['active', 'past_due'].includes(activeMembership.status) && !activeMembership.cancel_at_period_end && (
             <button
               className="btn btn--ghost btn--sm"
               style={{ color: 'var(--color-error, #dc2626)' }}
@@ -378,16 +393,12 @@ function PaymentMethodsSection() {
     }
   }
 
-  const brandIcon = brand => ({
-    visa: '💳 Visa', mastercard: '💳 Mastercard', amex: '💳 Amex', discover: '💳 Discover',
-  }[brand] ?? '💳 Card');
-
   return (
     <section className="settings-section">
       <div className="settings-section__header">
         <h2 className="settings-section__title">Payment Methods</h2>
         {stripePublishableKey && !showAddCard && (
-          <button className="btn btn--outline btn--sm" onClick={() => setShowAddCard(true)}>+ Add Card</button>
+          <button className="btn btn--outline btn--sm" onClick={() => setShowAddCard(true)}>+ Add Payment Method</button>
         )}
       </div>
 
@@ -400,17 +411,17 @@ function PaymentMethodsSection() {
       <PageState loading={loading} error={loadError || mutationError} />
 
       {!loading && methods.length === 0 && stripePublishableKey && !showAddCard && (
-        <p className="settings-empty">No cards saved.</p>
+        <p className="settings-empty">No payment methods saved.</p>
       )}
 
-      {methods.map(pm => (
+      {methods.map(pm => {
+        const { name, number, expiry } = paymentMethodParts(pm);
+        return (
         <div key={pm.id} className={`payment-card${pm.is_default ? ' payment-card--default' : ''}`}>
           <div className="payment-card__info">
-            <span className="payment-card__brand">{brandIcon(pm.brand)}</span>
-            <span className="payment-card__number">•••• {pm.last4}</span>
-            <span className="payment-card__expiry">
-              {String(pm.expiry_month).padStart(2, '0')}/{pm.expiry_year}
-            </span>
+            <span className="payment-card__brand">💳 {name}</span>
+            {number && <span className="payment-card__number">{number}</span>}
+            {expiry && <span className="payment-card__expiry">{expiry}</span>}
             {pm.is_default && <span className="settings-badge settings-badge--active">Default</span>}
           </div>
           <div className="payment-card__actions">
@@ -426,10 +437,11 @@ function PaymentMethodsSection() {
             </button>
           </div>
         </div>
-      ))}
+        );
+      })}
 
       {showAddCard && stripePublishableKey && stripePromise && (
-        <Elements stripe={stripePromise}>
+        <Elements stripe={stripePromise} options={SETUP_ELEMENTS_OPTIONS}>
           <AddCardForm onSuccess={() => { setShowAddCard(false); reload(); }} onCancel={() => setShowAddCard(false)} />
         </Elements>
       )}

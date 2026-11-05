@@ -1,28 +1,15 @@
 import { useState, useEffect } from 'react';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import Modal from './Modal.jsx';
 import PageState from './PageState.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { membershipService } from '../services/membershipService.js';
 import { paymentService } from '../services/paymentService.js';
-import { getStripePromise, stripePublishableKey } from '../services/stripe.js';
+import {
+  getStripePromise, stripePublishableKey, SETUP_ELEMENTS_OPTIONS, confirmNewPaymentMethod,
+} from '../services/stripe.js';
+import { paymentMethodParts } from '../utils/paymentMethods.js';
 import { useMembership } from '../context/MembershipContext.jsx';
-
-const CARD_STYLE = {
-  style: {
-    base: {
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '14px',
-      color: '#1a1a2e',
-      '::placeholder': { color: '#9ca3af' },
-    },
-    invalid: { color: '#dc2626' },
-  },
-};
-
-function brandLabel(brand) {
-  return { visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover' }[brand] ?? 'Card';
-}
 
 function formatPrice(cents) {
   return `$${Math.round(cents / 100)}/mo`;
@@ -110,12 +97,13 @@ function PaymentStep({ plan, onBack, onSuccess }) {
       if (requiresPayment) {
         if (selectedMethodId === 'new') {
           if (!stripe || !elements) throw new Error('Payment processing unavailable.');
-          const { paymentMethod, error: pmError } = await stripe.createPaymentMethod({
-            type: 'card',
-            card: elements.getElement(CardElement),
+          // Saving through a SetupIntent lets the bank authenticate the card
+          // now, so the first month's charge (made off-session) goes through.
+          paymentMethodId = await confirmNewPaymentMethod(stripe, elements, async () => {
+            const { data } = await paymentService.createSetupIntent();
+            return data.clientSecret;
           });
-          if (pmError) throw new Error(pmError.message);
-          paymentMethodId = paymentMethod.id;
+          await paymentService.addPaymentMethod(paymentMethodId);
         } else {
           const saved = paymentMethods.find(m => m.id === selectedMethodId);
           paymentMethodId = saved?.stripe_payment_method_id;
@@ -145,10 +133,12 @@ function PaymentStep({ plan, onBack, onSuccess }) {
           <>
             <div className="booking-divider">Payment Method</div>
             {loadingMethods ? (
-              <p className="booking-payment-loading">Loading saved cards…</p>
+              <p className="booking-payment-loading">Loading saved payment methods…</p>
             ) : (
               <div className="booking-payment-options">
-                {paymentMethods.map(pm => (
+                {paymentMethods.map(pm => {
+                  const { name, number, expiry } = paymentMethodParts(pm);
+                  return (
                   <label
                     key={pm.id}
                     className={`booking-pm-option${selectedMethodId === pm.id ? ' booking-pm-option--selected' : ''}`}
@@ -159,14 +149,13 @@ function PaymentStep({ plan, onBack, onSuccess }) {
                       onChange={() => setSelectedMethodId(pm.id)}
                       disabled={submitting}
                     />
-                    <span className="booking-pm-option__brand">{brandLabel(pm.brand)}</span>
-                    <span className="booking-pm-option__number">•••• {pm.last4}</span>
-                    <span className="booking-pm-option__expiry">
-                      {String(pm.expiry_month).padStart(2, '0')}/{pm.expiry_year}
-                    </span>
+                    <span className="booking-pm-option__brand">{name}</span>
+                    {number && <span className="booking-pm-option__number">{number}</span>}
+                    {expiry && <span className="booking-pm-option__expiry">{expiry}</span>}
                     {pm.is_default && <span className="booking-pm-option__badge">Default</span>}
                   </label>
-                ))}
+                  );
+                })}
                 <label className={`booking-pm-option${selectedMethodId === 'new' ? ' booking-pm-option--selected' : ''}`}>
                   <input
                     type="radio" name="pm" value="new"
@@ -174,11 +163,11 @@ function PaymentStep({ plan, onBack, onSuccess }) {
                     onChange={() => setSelectedMethodId('new')}
                     disabled={submitting}
                   />
-                  <span className="booking-pm-option__brand">Enter a new card</span>
+                  <span className="booking-pm-option__brand">Add a new payment method</span>
                 </label>
                 {selectedMethodId === 'new' && (
                   <div className="booking-card-element">
-                    <CardElement options={CARD_STYLE} />
+                    <PaymentElement />
                   </div>
                 )}
               </div>
@@ -221,7 +210,7 @@ export default function MembershipModal({ initialPlan, activeMembership, onSucce
 
   return (
     <Modal title={title} onClose={onClose}>
-      <Elements stripe={stripePromise}>
+      <Elements stripe={stripePromise} options={SETUP_ELEMENTS_OPTIONS}>
         {selectedPlan ? (
           <PaymentStep
             plan={selectedPlan}

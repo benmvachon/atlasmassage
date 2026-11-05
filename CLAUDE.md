@@ -80,7 +80,7 @@ Key middleware in `apps/api/src/middleware/auth.js`:
 
 ### Database
 
-PostgreSQL via `pg` pool. Sequential SQL migration files in `apps/api/src/database/migrations/` (currently `001`–`055`). The migration runner tracks applied files in a `schema_migrations` table. Monetary values are stored as integer cents; primary keys are UUIDs.
+PostgreSQL via `pg` pool. Sequential SQL migration files in `apps/api/src/database/migrations/` (currently `001`–`059`; `057`–`058` live on the unmerged `feat/crm-contacts-and-sequences` branch). The migration runner tracks applied files in a `schema_migrations` table. Monetary values are stored as integer cents; primary keys are UUIDs.
 
 ### Sass
 
@@ -96,7 +96,7 @@ import { jest } from '@jest/globals';
 
 ## ADRs
 
-`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0015**. Never reuse or renumber; supersede with a new ADR instead.
+`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0017** (ADR-0015 is taken by the unmerged `feat/crm-contacts-and-sequences` branch). Never reuse or renumber; supersede with a new ADR instead.
 
 ## Scaffolding origin
 
@@ -127,6 +127,15 @@ What this means in practice: **most controllers, services, and repositories are 
    - ✅ 38 integration tests covering all admin endpoints
    - ✅ `EssaysManagementPage` (`/owner/essays`) — Markdown editor with live preview, reorder, publish, PDF upload
    - ❌ Remaining dashboards (appointments, revenue, audit logs) — stubs only
+
+### Stripe
+
+Rules and their reasons are in `docs/adr/ADR-0016-stripe-billing-integration.md`. The ones that bite:
+
+- Every Stripe client uses `STRIPE_API_VERSION` from `services/stripeHelpers.js`. Webhook payloads ignore it — they follow the version set on the webhook endpoint — so read webhook objects through the helpers there, not raw fields.
+- Memberships are created with `payment_behavior: 'error_if_incomplete'`; never grant credits on a subscription that isn't paid.
+- The Payment Element offers only `card` and `link` (no redirect methods). The client list (`SETUP_ELEMENTS_OPTIONS` in `apps/web/src/services/stripe.js`) and the server list (`SAVED_PAYMENT_METHOD_TYPES`) must match.
+- After switching Stripe accounts, run `scripts/reset-stripe-ids.sql`.
 
 ### Client health information
 

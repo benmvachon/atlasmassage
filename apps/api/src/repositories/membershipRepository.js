@@ -78,6 +78,21 @@ export class MembershipRepository {
     return rows[0] ?? null;
   }
 
+  // A membership the client still holds, including one whose renewal payment
+  // failed. Used to stop a second subscription being opened alongside it.
+  // (findActiveMembershipByClient stays 'active'-only: it gates credit use.)
+  async findCurrentMembershipByClient(clientId) {
+    const { rows } = await this.pool.query(
+      `SELECT m.*, mp.name AS plan_name, mp.price_monthly_cents, mp.credits_per_month
+       FROM memberships m
+       JOIN membership_plans mp ON mp.id = m.plan_id
+       WHERE m.client_id = $1 AND m.status IN ('active', 'past_due')
+       LIMIT 1`,
+      [clientId]
+    );
+    return rows[0] ?? null;
+  }
+
   async findMembershipById(id) {
     const { rows } = await this.pool.query(
       `SELECT m.*, mp.name AS plan_name, mp.price_monthly_cents, mp.credits_per_month
@@ -89,24 +104,26 @@ export class MembershipRepository {
     return rows[0] ?? null;
   }
 
-  async createMembership({ clientId, planId, startDate, endDate, stripeSubscriptionId, creditsRemaining }) {
+  async createMembership({ clientId, planId, startDate, endDate, stripeSubscriptionId, creditsRemaining, currentPeriodEnd }) {
     const { rows: [membership] } = await this.pool.query(
       `INSERT INTO memberships
-         (client_id, plan_id, start_date, end_date, stripe_subscription_id, credits_remaining)
-       VALUES ($1, $2, $3, $4, $5, $6)
+         (client_id, plan_id, start_date, end_date, stripe_subscription_id, credits_remaining, current_period_end)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [clientId, planId, startDate, endDate ?? null, stripeSubscriptionId ?? null, creditsRemaining ?? 0]
+      [clientId, planId, startDate, endDate ?? null, stripeSubscriptionId ?? null, creditsRemaining ?? 0, currentPeriodEnd ?? null]
     );
     return membership;
   }
 
-  async updateMembership(id, { status, endDate, creditsRemaining }) {
+  async updateMembership(id, { status, endDate, creditsRemaining, cancelAtPeriodEnd, currentPeriodEnd }) {
     const sets = ['updated_at = NOW()'];
     const vals = [];
     let i = 1;
     if (status !== undefined)           { sets.push(`status = $${i++}`);            vals.push(status); }
     if (endDate !== undefined)          { sets.push(`end_date = $${i++}`);          vals.push(endDate); }
     if (creditsRemaining !== undefined) { sets.push(`credits_remaining = $${i++}`); vals.push(creditsRemaining); }
+    if (cancelAtPeriodEnd !== undefined) { sets.push(`cancel_at_period_end = $${i++}`); vals.push(cancelAtPeriodEnd); }
+    if (currentPeriodEnd !== undefined) { sets.push(`current_period_end = $${i++}`); vals.push(currentPeriodEnd); }
     vals.push(id);
 
     const { rows: [membership] } = await this.pool.query(

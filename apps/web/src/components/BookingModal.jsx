@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useFocusTrap } from '../hooks/useFocusTrap.js';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { bookingService } from '../services/bookingService.js';
 import { getAttribution } from '../services/attribution.js';
@@ -9,7 +9,8 @@ import { paymentService } from '../services/paymentService.js';
 import { membershipService } from '../services/membershipService.js';
 import { giftCardService } from '../services/giftCardService.js';
 import { userService } from '../services/userService.js';
-import { getStripePromise, stripePublishableKey } from '../services/stripe.js';
+import { getStripePromise, stripePublishableKey, SETUP_ELEMENTS_OPTIONS } from '../services/stripe.js';
+import { paymentMethodParts } from '../utils/paymentMethods.js';
 import { ALL_SERVICES } from '../data/services.js';
 
 function formatDate(dateStr) {
@@ -22,22 +23,6 @@ function formatTime(t) {
   const [h, m] = t.split(':').map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
-
-function brandLabel(brand) {
-  return { visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover' }[brand] ?? 'Card';
-}
-
-const CARD_STYLE = {
-  style: {
-    base: {
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '14px',
-      color: '#1a1a2e',
-      '::placeholder': { color: '#9ca3af' },
-    },
-    invalid: { color: '#dc2626' },
-  },
-};
 
 const WAIVER_ITEMS = [
   'I voluntarily request and consent to receiving massage therapy.',
@@ -491,8 +476,17 @@ function BookingWizard({
 
     const scheduledAt = `${date}T${slot.startTime}:00.000Z`;
     const savedMethod = paymentMethods.find(m => m.id === selectedMethodId);
+    const usingNewMethod = needsPayment && isNewCard && !!stripe && !!elements;
 
     try {
+      // Validate the Payment Element before anything else is awaited: wallets
+      // (Apple Pay, Google Pay) must open straight from the click, and there's
+      // no point creating the appointment if the payment details are incomplete.
+      if (usingNewMethod) {
+        const { error: submitError } = await elements.submit();
+        if (submitError) throw new Error(submitError.message);
+      }
+
       const result = await bookingService.createAppointment({
         therapistId: therapistId || undefined,
         serviceId,
@@ -528,11 +522,12 @@ function BookingWizard({
       // clientSecret is null when the appointment was already confirmed server-side
       // (membership credit, existing saved card, or Stripe not configured).
       if (clientSecret && stripe) {
-        const cardElement = elements.getElement(CardElement);
-        const confirmResult = await stripe.confirmCardSetup(clientSecret, {
-          payment_method: isNewCard
-            ? { card: cardElement }
-            : savedMethod?.stripe_payment_method_id,
+        const confirmResult = await stripe.confirmSetup({
+          clientSecret,
+          redirect: 'if_required',
+          ...(usingNewMethod
+            ? { elements, confirmParams: { return_url: window.location.href } }
+            : { confirmParams: { payment_method: savedMethod?.stripe_payment_method_id, return_url: window.location.href } }),
         });
         if (confirmResult?.error) {
           bookingService.cancelAppointment(appointment.id, appointment.cancel_token).catch(() => {});
@@ -1293,14 +1288,16 @@ function BookingWizard({
                   </div>
 
                   <p className="booking-payment-note booking-payment-note--card-on-file">
-                    Your card will not be charged now. Payment is collected in-person after your session. Your card is saved only in case you miss your appointment without cancelling in advance.
+                    You will not be charged now. Payment is collected in-person after your session. Your payment details are saved only in case you miss your appointment without cancelling in advance.
                   </p>
 
                   {loadingMethods ? (
-                    <p className="booking-payment-loading">Loading saved cards…</p>
+                    <p className="booking-payment-loading">Loading saved payment methods…</p>
                   ) : (
                     <div className="booking-payment-options">
-                      {paymentMethods.map(pm => (
+                      {paymentMethods.map(pm => {
+                        const { name, number, expiry } = paymentMethodParts(pm);
+                        return (
                         <label key={pm.id} className={`booking-pm-option${selectedMethodId === pm.id ? ' booking-pm-option--selected' : ''}`}>
                           <input
                             type="radio"
@@ -1310,16 +1307,15 @@ function BookingWizard({
                             onChange={() => setSelectedMethodId(pm.id)}
                             disabled={submitting}
                           />
-                          <span className="booking-pm-option__brand">{brandLabel(pm.brand)}</span>
-                          <span className="booking-pm-option__number">•••• {pm.last4}</span>
-                          <span className="booking-pm-option__expiry">
-                            {String(pm.expiry_month).padStart(2, '0')}/{pm.expiry_year}
-                          </span>
+                          <span className="booking-pm-option__brand">{name}</span>
+                          {number && <span className="booking-pm-option__number">{number}</span>}
+                          {expiry && <span className="booking-pm-option__expiry">{expiry}</span>}
                           {pm.is_default && (
                             <span className="booking-pm-option__badge">Default</span>
                           )}
                         </label>
-                      ))}
+                        );
+                      })}
 
                       <label className={`booking-pm-option${isNewCard ? ' booking-pm-option--selected' : ''}`}>
                         <input
@@ -1330,12 +1326,12 @@ function BookingWizard({
                           onChange={() => setSelectedMethodId('new')}
                           disabled={submitting}
                         />
-                        <span className="booking-pm-option__brand">Enter a new card</span>
+                        <span className="booking-pm-option__brand">Add a new payment method</span>
                       </label>
 
                       {isNewCard && (
                         <div className="booking-card-element">
-                          <CardElement options={CARD_STYLE} />
+                          <PaymentElement />
                         </div>
                       )}
                     </div>
@@ -1451,7 +1447,7 @@ export default function BookingModal({
   const stripePromise = getStripePromise();
 
   return (
-    <Elements stripe={stripePromise}>
+    <Elements stripe={stripePromise} options={SETUP_ELEMENTS_OPTIONS}>
       <BookingWizard
         slot={slot}
         date={date}

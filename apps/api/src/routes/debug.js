@@ -6,6 +6,7 @@
  */
 import crypto from 'crypto';
 import Stripe from 'stripe';
+import { STRIPE_API_VERSION } from '../services/stripeHelpers.js';
 import { Router } from 'express';
 import { config } from '../config/index.js';
 import { getPool } from '../database/pool.js';
@@ -66,7 +67,7 @@ router.post('/attach-test-card', async (req, res, next) => {
     const svc = new PaymentService(getPool());
     const customerId = await svc.ensureStripeCustomer(userId);
 
-    const stripe = new Stripe(config.stripe.secretKey, { apiVersion: '2024-06-20' });
+    const stripe = new Stripe(config.stripe.secretKey, { apiVersion: STRIPE_API_VERSION });
 
     // Create and confirm a SetupIntent with pm_card_visa (Stripe test token)
     const si = await stripe.setupIntents.create({

@@ -1,5 +1,10 @@
 import { jest } from '@jest/globals';
 
+// These tests cover memberships with Stripe unconfigured; the Stripe-billed
+// paths are in stripeBilling.test.js. Set before config loads so a key in a
+// local apps/api/.env can't leak in (dotenv never overrides a set variable).
+process.env.STRIPE_SECRET_KEY = '';
+
 await jest.unstable_mockModule('../database/pool.js', () => ({
   getPool: jest.fn(() => ({})),
   closePool: jest.fn(),
@@ -81,6 +86,7 @@ beforeEach(() => {
     updatePlan: jest.fn().mockResolvedValue({ ...PLAN_FIXTURE, is_active: false }),
     findMembershipsByClient: jest.fn().mockResolvedValue([MEMBERSHIP_FIXTURE]),
     findActiveMembershipByClient: jest.fn().mockResolvedValue(null),
+    findCurrentMembershipByClient: jest.fn().mockResolvedValue(null),
     findMembershipById: jest.fn().mockResolvedValue(MEMBERSHIP_FIXTURE),
     createMembership: jest.fn().mockResolvedValue(MEMBERSHIP_FIXTURE),
     updateMembership: jest.fn().mockResolvedValue({ ...MEMBERSHIP_FIXTURE, status: 'cancelled' }),
@@ -192,7 +198,7 @@ describe('POST /api/v1/memberships', () => {
   });
 
   it('returns 409 when client already has an active membership', async () => {
-    mockMembershipRepo.findActiveMembershipByClient.mockResolvedValue(MEMBERSHIP_FIXTURE);
+    mockMembershipRepo.findCurrentMembershipByClient.mockResolvedValue(MEMBERSHIP_FIXTURE);
 
     const res = await request(app)
       .post('/api/v1/memberships')

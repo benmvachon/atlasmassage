@@ -9,14 +9,13 @@ import { ALL_SERVICES } from '../../data/services.js';
 // ── Stripe mocks ──────────────────────────────────────────────────────────────
 
 const mockStripe = {
-  confirmCardSetup: jest.fn(),
+  confirmSetup: jest.fn(),
 };
-const mockCardElement = { _mock: 'card-element' };
-const mockElements    = { getElement: jest.fn(() => mockCardElement) };
+const mockElements = { submit: jest.fn() };
 
 jest.mock('@stripe/react-stripe-js', () => ({
-  Elements:    ({ children }) => <>{children}</>,
-  CardElement: () => <div data-testid="card-element" />,
+  Elements:       ({ children }) => <>{children}</>,
+  PaymentElement: () => <div data-testid="payment-element" />,
   useStripe:   jest.fn(),
   useElements: jest.fn(),
 }));
@@ -24,6 +23,7 @@ jest.mock('@stripe/react-stripe-js', () => ({
 jest.mock('../../services/stripe.js', () => ({
   getStripePromise:      () => null,
   stripePublishableKey:  'pk_test_fake',
+  SETUP_ELEMENTS_OPTIONS: {},
 }));
 
 jest.mock('../../services/bookingService.js', () => ({
@@ -116,7 +116,8 @@ beforeEach(() => {
     clientSecret: 'cs_test_secret',
   });
   bookingService.validateAddress.mockResolvedValue({ valid: true, formattedAddress: null, unconfirmedComponentTypes: [] });
-  mockStripe.confirmCardSetup.mockResolvedValue({
+  mockElements.submit.mockResolvedValue({});
+  mockStripe.confirmSetup.mockResolvedValue({
     setupIntent: { payment_method: 'pm_test_123' },
     error: null,
   });
@@ -405,10 +406,10 @@ describe('BookingModal — wizard navigation', () => {
     expect(consentBtn).not.toBeDisabled();
   });
 
-  it('advancing from consent shows the payment step with a card element', async () => {
+  it('advancing from consent shows the payment step with a Payment Element', async () => {
     renderModal();
     await advanceToPayment();
-    expect(screen.getByTestId('card-element')).toBeInTheDocument();
+    expect(screen.getByTestId('payment-element')).toBeInTheDocument();
   });
 
   it('Back from health returns to the contact step with values preserved', async () => {
@@ -454,7 +455,7 @@ describe('BookingModal — consent step content', () => {
 // ── New-card guest booking — integration ──────────────────────────────────────
 
 describe('BookingModal — new-card guest booking', () => {
-  it('calls confirmCardSetup with the card element when Book Appointment is clicked', async () => {
+  it('validates the Payment Element, then confirms the setup intent with it', async () => {
     renderModal();
     await advanceToPayment();
 
@@ -462,10 +463,27 @@ describe('BookingModal — new-card guest booking', () => {
       fireEvent.click(screen.getByRole('button', { name: /book appointment/i }));
     });
 
-    expect(mockStripe.confirmCardSetup).toHaveBeenCalledWith(
-      'cs_test_secret',
-      { payment_method: { card: mockCardElement } }
-    );
+    expect(mockElements.submit).toHaveBeenCalled();
+    expect(mockStripe.confirmSetup).toHaveBeenCalledWith(expect.objectContaining({
+      clientSecret: 'cs_test_secret',
+      elements: mockElements,
+      redirect: 'if_required',
+    }));
+  });
+
+  it('does not create the appointment when the payment details are incomplete', async () => {
+    mockElements.submit.mockResolvedValue({ error: { message: 'Your card number is incomplete.' } });
+
+    renderModal();
+    await advanceToPayment();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /book appointment/i }));
+    });
+
+    expect(screen.getByText(/your card number is incomplete/i)).toBeInTheDocument();
+    expect(bookingService.createAppointment).not.toHaveBeenCalled();
+    expect(mockStripe.confirmSetup).not.toHaveBeenCalled();
   });
 
   it('confirms the appointment with the PM id from the setup intent', async () => {
@@ -498,10 +516,10 @@ describe('BookingModal — new-card guest booking', () => {
     });
   });
 
-  it('shows a card error and stays on the payment step when tokenization fails', async () => {
-    mockStripe.confirmCardSetup.mockResolvedValue({
+  it('shows the error, cancels the appointment and stays on the payment step when confirmation fails', async () => {
+    mockStripe.confirmSetup.mockResolvedValue({
       setupIntent: null,
-      error: { message: 'Your card number is incomplete.' },
+      error: { message: 'Your card was declined.' },
     });
 
     renderModal();
@@ -511,7 +529,8 @@ describe('BookingModal — new-card guest booking', () => {
       fireEvent.click(screen.getByRole('button', { name: /book appointment/i }));
     });
 
-    expect(screen.getByText(/your card number is incomplete/i)).toBeInTheDocument();
+    expect(screen.getByText(/your card was declined/i)).toBeInTheDocument();
+    expect(bookingService.cancelAppointment).toHaveBeenCalledWith('appt-1', undefined);
     expect(screen.queryByText(/booking confirmed/i)).not.toBeInTheDocument();
   });
 });

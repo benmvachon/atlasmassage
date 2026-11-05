@@ -2,6 +2,7 @@ const CLASS_MAP = {
   // Membership statuses
   active:    'settings-badge--active',
   paused:    'settings-badge--paused',
+  past_due:  'settings-badge--cancelled',
   cancelled: 'settings-badge--cancelled',
   expired:   'settings-badge--cancelled',
   // Appointment statuses
@@ -13,6 +14,7 @@ const CLASS_MAP = {
 
 const LABEL_MAP = {
   no_show: 'No Show',
+  past_due: 'Payment Failed',
 };
 
 export default function StatusBadge({ status }) {

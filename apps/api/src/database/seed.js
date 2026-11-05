@@ -62,21 +62,18 @@ const MEMBERSHIP_PLANS = [
     description: 'One 60-minute massage per month. Perfect for maintaining wellness.',
     priceMonthlyCents: 12000,
     creditsPerMonth: 1,
-    stripePriceId: 'price_1TdbGCQec936INktczEfSHnr', // this will likely require modification when prices are updated
   },
   {
     name: 'Wellness',
     description: 'Two 60-minute massages per month. Our most popular plan.',
     priceMonthlyCents: 20000,
     creditsPerMonth: 2,
-    stripePriceId: 'price_1TdbGCQec936INktHP8B88JA', // this will likely require modification when prices are updated
   },
   {
     name: 'Unlimited',
     description: 'Four 60-minute massages per month. Maximum recovery and relaxation.',
     priceMonthlyCents: 36000,
     creditsPerMonth: 4,
-    stripePriceId: 'price_1TdbGCQec936INktwkkXuy8M', // this will likely require modification when prices are updated
   },
 ];
 
@@ -211,10 +208,12 @@ async function seed() {
     logger.info('seed_truncated');
 
     for (const p of MEMBERSHIP_PLANS) {
+      // No Stripe IDs: the product and price are created in whichever Stripe
+      // account is configured, the first time someone subscribes.
       await client.query(
-        `INSERT INTO membership_plans (name, description, price_monthly_cents, credits_per_month, stripe_price_id)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [p.name, p.description, p.priceMonthlyCents, p.creditsPerMonth, p.stripePriceId]
+        `INSERT INTO membership_plans (name, description, price_monthly_cents, credits_per_month)
+         VALUES ($1, $2, $3, $4)`,
+        [p.name, p.description, p.priceMonthlyCents, p.creditsPerMonth]
       );
     }
     logger.info('seed_membership_plans', { count: MEMBERSHIP_PLANS.length });

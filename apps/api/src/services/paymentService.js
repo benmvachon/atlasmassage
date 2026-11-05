@@ -1,4 +1,11 @@
 import Stripe from 'stripe';
+import {
+  STRIPE_API_VERSION,
+  SAVED_PAYMENT_METHOD_TYPES,
+  subscriptionIdFromInvoice,
+  periodEndDate,
+  describePaymentMethod,
+} from './stripeHelpers.js';
 import { config } from '../config/index.js';
 import { PaymentRepository } from '../repositories/paymentRepository.js';
 import { UserRepository } from '../repositories/userRepository.js';
@@ -6,12 +13,13 @@ import { AppointmentRepository } from '../repositories/appointmentRepository.js'
 import { MembershipRepository } from '../repositories/membershipRepository.js';
 import { GiftCardService } from './giftCardService.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { logger } from '../logging/logger.js';
 
 function getStripe() {
   if (!config.stripe.secretKey) {
     throw new AppError('Payment processing is not configured', 503, 'STRIPE_NOT_CONFIGURED');
   }
-  return new Stripe(config.stripe.secretKey, { apiVersion: '2024-06-20' });
+  return new Stripe(config.stripe.secretKey, { apiVersion: STRIPE_API_VERSION });
 }
 
 export class PaymentService {
@@ -55,7 +63,8 @@ export class PaymentService {
     const stripe = getStripe();
     const intent = await stripe.setupIntents.create({
       customer: customerId,
-      payment_method_types: ['card'],
+      payment_method_types: SAVED_PAYMENT_METHOD_TYPES,
+      usage: 'off_session',
     });
     return { clientSecret: intent.client_secret };
   }
@@ -78,7 +87,8 @@ export class PaymentService {
 
     const intent = await stripe.setupIntents.create({
       customer: customerId,
-      payment_method_types: ['card'],
+      payment_method_types: SAVED_PAYMENT_METHOD_TYPES,
+      usage: 'off_session',
       metadata: { appointmentId: appointmentId ?? '' },
     });
 
@@ -96,7 +106,6 @@ export class PaymentService {
     await stripe.paymentMethods.attach(stripePaymentMethodId, { customer: customerId });
 
     const pm = await stripe.paymentMethods.retrieve(stripePaymentMethodId);
-    const card = pm.card;
 
     const existing = await this.payments.findPaymentMethodsByClient(userId);
     const isDefault = existing.length === 0;
@@ -104,10 +113,7 @@ export class PaymentService {
     const saved = await this.payments.createPaymentMethod({
       clientId: userId,
       stripePaymentMethodId,
-      brand: card.brand,
-      last4: card.last4,
-      expiryMonth: card.exp_month,
-      expiryYear: card.exp_year,
+      ...describePaymentMethod(pm),
       isDefault,
     });
 
@@ -222,16 +228,41 @@ export class PaymentService {
       throw new AppError('No Stripe customer found for this appointment', 400, 'NO_PAYMENT_METHOD');
     }
 
+    const existing = await this.payments.findPaymentsByAppointmentId(appointmentId);
+    if (existing.some(p => p.status === 'succeeded')) {
+      throw new AppError('This appointment has already been charged', 409, 'CONFLICT');
+    }
+
     const stripe = getStripe();
-    const intent = await stripe.paymentIntents.create({
-      amount: amountCents,
-      currency: 'usd',
-      customer: customerId,
-      payment_method: appt.stripe_payment_method_id,
-      confirm: true,
-      off_session: true,
-      metadata: { appointmentId, reason: 'no_show' },
-    });
+    let intent;
+    try {
+      intent = await stripe.paymentIntents.create({
+        amount: amountCents,
+        currency: 'usd',
+        customer: customerId,
+        payment_method: appt.stripe_payment_method_id,
+        confirm: true,
+        off_session: true,
+        metadata: { appointmentId, reason: 'no_show' },
+      });
+    } catch (err) {
+      // An off-session charge that is declined, or that the bank wants the
+      // client to authenticate, throws rather than returning an intent.
+      if (err.type !== 'StripeCardError') throw err;
+      await this.payments.createPayment({
+        clientId: appt.client_id ?? null,
+        appointmentId,
+        amountCents,
+        currency: 'USD',
+        status: 'failed',
+        stripePaymentIntentId: err.raw?.payment_intent?.id ?? null,
+        source: 'stripe',
+      });
+      const reason = err.code === 'authentication_required'
+        ? "The client's bank requires them to approve this charge, so it can't be made automatically. Collect payment from the client directly."
+        : `The card was declined: ${err.message}`;
+      throw new AppError(reason, 402, 'PAYMENT_FAILED');
+    }
 
     const payment = await this.payments.createPayment({
       clientId: appt.client_id ?? null,
@@ -291,12 +322,14 @@ export class PaymentService {
       case 'payment_intent.succeeded': {
         const intent = event.data.object;
         const payment = await this.payments.findPaymentByStripeIntentId(intent.id);
+        // A no-show fee is charged after the fact; the appointment must stay no_show.
+        const confirmsAppointment = intent.metadata?.reason !== 'no_show';
         if (payment) {
           await this.payments.updatePaymentStatus(payment.id, 'succeeded', intent.id);
-          if (payment.appointment_id) {
+          if (payment.appointment_id && confirmsAppointment) {
             await this.appointments.updateStatus(payment.appointment_id, 'confirmed');
           }
-        } else if (intent.metadata?.appointmentId) {
+        } else if (intent.metadata?.appointmentId && confirmsAppointment) {
           // No payment record yet (e.g. in-person terminal charge): confirm via metadata.
           await this.appointments.updateStatus(intent.metadata.appointmentId, 'confirmed');
         }
@@ -310,20 +343,52 @@ export class PaymentService {
       }
       case 'invoice.payment_succeeded': {
         const invoice = event.data.object;
-        if (invoice.subscription) {
-          const membership = await this.memberships.findMembershipByStripeSubscriptionId(invoice.subscription);
-          if (membership && membership.status === 'active') {
-            await this.memberships.updateMembership(membership.id, {
-              creditsRemaining: membership.credits_per_month,
-            });
-            await this.memberships.addCreditTransaction({
-              membershipId: membership.id,
-              type: 'grant',
-              amount: membership.credits_per_month,
-              notes: `Monthly renewal — invoice ${invoice.id}`,
-            });
-          }
+        // The first invoice is paid synchronously when the membership is
+        // created, and its credits are granted there.
+        if (invoice.billing_reason === 'subscription_create') break;
+        const subscriptionId = subscriptionIdFromInvoice(invoice);
+        if (!subscriptionId) break;
+        const membership = await this.memberships.findMembershipByStripeSubscriptionId(subscriptionId);
+        if (membership && ['active', 'past_due'].includes(membership.status)) {
+          await this.memberships.updateMembership(membership.id, {
+            status: 'active',
+            creditsRemaining: membership.credits_per_month,
+          });
+          await this.memberships.addCreditTransaction({
+            membershipId: membership.id,
+            type: 'grant',
+            amount: membership.credits_per_month,
+            notes: `Monthly renewal — invoice ${invoice.id}`,
+          });
         }
+        break;
+      }
+      case 'invoice.payment_failed': {
+        const invoice = event.data.object;
+        const subscriptionId = subscriptionIdFromInvoice(invoice);
+        if (!subscriptionId) break;
+        const membership = await this.memberships.findMembershipByStripeSubscriptionId(subscriptionId);
+        if (membership && membership.status === 'active') {
+          // Stripe keeps retrying (Smart Retries) and emails the client. Credits
+          // are frozen until a retry succeeds and invoice.payment_succeeded fires.
+          await this.memberships.updateMembership(membership.id, { status: 'past_due' });
+          logger.warn('membership_payment_failed', { membershipId: membership.id, invoiceId: invoice.id });
+        }
+        break;
+      }
+      case 'customer.subscription.updated': {
+        const sub = event.data.object;
+        const membership = await this.memberships.findMembershipByStripeSubscriptionId(sub.id);
+        if (!membership || !['active', 'past_due'].includes(membership.status)) break;
+        const updates = {
+          cancelAtPeriodEnd: !!sub.cancel_at_period_end,
+          currentPeriodEnd: periodEndDate(sub),
+          endDate: sub.cancel_at_period_end ? periodEndDate(sub) : null,
+        };
+        // Moving back to 'active' is left to invoice.payment_succeeded, which
+        // also restores the month's credits.
+        if (['past_due', 'unpaid'].includes(sub.status)) updates.status = 'past_due';
+        await this.memberships.updateMembership(membership.id, updates);
         break;
       }
       case 'customer.subscription.deleted': {
@@ -334,6 +399,7 @@ export class PaymentService {
           await this.memberships.updateMembership(membership.id, {
             status: 'cancelled',
             endDate: today,
+            cancelAtPeriodEnd: false,
           });
         }
         break;

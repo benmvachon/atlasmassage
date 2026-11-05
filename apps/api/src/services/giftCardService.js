@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { STRIPE_API_VERSION } from './stripeHelpers.js';
 import { config } from '../config/index.js';
 import { GiftCardRepository } from '../repositories/giftCardRepository.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -9,7 +10,7 @@ function getStripe() {
   if (!config.stripe.secretKey) {
     throw new AppError('Payment processing is not configured', 503, 'STRIPE_NOT_CONFIGURED');
   }
-  return new Stripe(config.stripe.secretKey, { apiVersion: '2024-06-20' });
+  return new Stripe(config.stripe.secretKey, { apiVersion: STRIPE_API_VERSION });
 }
 
 export class GiftCardService {

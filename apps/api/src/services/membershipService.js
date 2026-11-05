@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { STRIPE_API_VERSION, periodEndDate } from './stripeHelpers.js';
 import { config } from '../config/index.js';
 import { MembershipRepository } from '../repositories/membershipRepository.js';
 import { UserRepository } from '../repositories/userRepository.js';
@@ -6,7 +7,7 @@ import { AppError } from '../middleware/errorHandler.js';
 
 function getStripe() {
   if (!config.stripe.secretKey) return null;
-  return new Stripe(config.stripe.secretKey, { apiVersion: '2024-06-20' });
+  return new Stripe(config.stripe.secretKey, { apiVersion: STRIPE_API_VERSION });
 }
 
 export class MembershipService {
@@ -116,22 +117,52 @@ export class MembershipService {
     });
   }
 
+  // The plan's Stripe price, creating the product and price first if the plan
+  // has none yet (a fresh database, or plans seeded without Stripe IDs).
+  async ensurePlanPrice(stripe, plan) {
+    if (plan.stripe_price_id) return plan.stripe_price_id;
+
+    let productId = plan.stripe_product_id;
+    if (!productId) {
+      const product = await stripe.products.create({
+        name: plan.name,
+        ...(plan.description && { description: plan.description }),
+        metadata: { type: 'membership_plan' },
+      });
+      productId = product.id;
+    }
+    const price = await stripe.prices.create({
+      product: productId,
+      unit_amount: plan.price_monthly_cents,
+      currency: 'usd',
+      recurring: { interval: 'month' },
+    });
+    await this.memberships.updatePlan(plan.id, { stripePriceId: price.id, stripeProductId: productId });
+    return price.id;
+  }
+
   async subscribe(userId, { planId, stripePaymentMethodId }) {
     const plan = await this.memberships.findPlanById(planId);
     if (!plan || !plan.is_active) {
       throw new AppError('Plan not found or unavailable', 404, 'NOT_FOUND');
     }
 
-    const existing = await this.memberships.findActiveMembershipByClient(userId);
+    const existing = await this.memberships.findCurrentMembershipByClient(userId);
     if (existing) {
       throw new AppError('Client already has an active membership', 409, 'CONFLICT');
     }
 
     const today = new Date().toISOString().split('T')[0];
     let stripeSubscriptionId = null;
+    let currentPeriodEnd = null;
 
     const stripe = getStripe();
-    if (stripe && stripePaymentMethodId && plan.stripe_price_id) {
+    if (stripe) {
+      // With payments configured, a membership is never granted without one.
+      if (!stripePaymentMethodId) {
+        throw new AppError('A payment method is required', 422, 'PAYMENT_METHOD_REQUIRED');
+      }
+      const priceId = await this.ensurePlanPrice(stripe, plan);
       const user = await this.users.findById(userId);
       let customerId = user.stripe_customer_id;
 
@@ -153,12 +184,25 @@ export class MembershipService {
         invoice_settings: { default_payment_method: stripePaymentMethodId },
       });
 
-      const sub = await stripe.subscriptions.create({
-        customer: customerId,
-        items: [{ price: plan.stripe_price_id }],
-        default_payment_method: stripePaymentMethodId,
-      });
+      // error_if_incomplete: if the first month's payment fails or needs the
+      // client to authenticate, Stripe throws and creates no subscription, so
+      // credits are only ever granted against a paid invoice.
+      let sub;
+      try {
+        sub = await stripe.subscriptions.create({
+          customer: customerId,
+          items: [{ price: priceId }],
+          default_payment_method: stripePaymentMethodId,
+          payment_behavior: 'error_if_incomplete',
+        });
+      } catch (err) {
+        if (err.type === 'StripeCardError') {
+          throw new AppError(`Your payment could not be completed: ${err.message}`, 402, 'PAYMENT_FAILED');
+        }
+        throw err;
+      }
       stripeSubscriptionId = sub.id;
+      currentPeriodEnd = periodEndDate(sub);
     }
 
     const membership = await this.memberships.createMembership({
@@ -167,6 +211,7 @@ export class MembershipService {
       startDate: today,
       stripeSubscriptionId,
       creditsRemaining: plan.credits_per_month,
+      currentPeriodEnd,
     });
 
     return {
@@ -195,15 +240,31 @@ export class MembershipService {
       throw new AppError('Forbidden', 403, 'FORBIDDEN');
     }
 
-    if (membership.status !== 'active') {
+    if (!['active', 'past_due'].includes(membership.status)) {
       throw new AppError('Membership is not active', 400, 'INVALID_STATUS');
     }
 
-    if (membership.stripe_subscription_id) {
-      const stripe = getStripe();
-      if (stripe) {
-        await stripe.subscriptions.cancel(membership.stripe_subscription_id);
+    const stripe = membership.stripe_subscription_id ? getStripe() : null;
+    if (stripe && membership.status === 'past_due') {
+      // The current month was never paid for, so there is nothing to keep:
+      // end it now, which also stops Stripe retrying the failed invoice.
+      await stripe.subscriptions.cancel(membership.stripe_subscription_id);
+    } else if (stripe) {
+      // The client has paid for the current month, so they keep it. The
+      // membership stays active until Stripe ends the subscription and the
+      // customer.subscription.deleted webhook marks it cancelled.
+      if (membership.cancel_at_period_end) {
+        throw new AppError('This membership is already set to cancel', 400, 'INVALID_STATUS');
       }
+      const sub = await stripe.subscriptions.update(membership.stripe_subscription_id, {
+        cancel_at_period_end: true,
+      });
+      const periodEnd = periodEndDate(sub);
+      return this.memberships.updateMembership(membershipId, {
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: periodEnd,
+        endDate: periodEnd,
+      });
     }
 
     const today = new Date().toISOString().split('T')[0];

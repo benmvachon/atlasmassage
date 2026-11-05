@@ -20,13 +20,13 @@ export class PaymentRepository {
     return rows[0] ?? null;
   }
 
-  async createPaymentMethod({ clientId, stripePaymentMethodId, brand, last4, expiryMonth, expiryYear, isDefault }) {
+  async createPaymentMethod({ clientId, stripePaymentMethodId, type = 'card', brand, last4, expiryMonth, expiryYear, isDefault }) {
     const { rows: [pm] } = await this.pool.query(
       `INSERT INTO payment_methods
-         (client_id, stripe_payment_method_id, brand, last4, expiry_month, expiry_year, is_default)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+         (client_id, stripe_payment_method_id, type, brand, last4, expiry_month, expiry_year, is_default)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [clientId, stripePaymentMethodId, brand, last4, expiryMonth, expiryYear, isDefault]
+      [clientId, stripePaymentMethodId, type, brand ?? null, last4 ?? null, expiryMonth ?? null, expiryYear ?? null, isDefault]
     );
     return pm;
   }

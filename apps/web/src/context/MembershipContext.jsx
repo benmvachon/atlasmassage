@@ -32,7 +32,11 @@ export function MembershipProvider({ children }) {
     }
   }, [user, load]);
 
+  // activeMembership can spend credits. currentMembership is the one the
+  // client holds, including one whose renewal payment failed — show that, but
+  // don't offer its credits or let the client open a second membership.
   const activeMembership = memberships.find(m => m.status === 'active') ?? null;
+  const currentMembership = activeMembership ?? memberships.find(m => m.status === 'past_due') ?? null;
 
   const subscribe = useCallback(async (planId, stripePaymentMethodId) => {
     const { data } = await membershipService.subscribe(planId, stripePaymentMethodId);
@@ -47,7 +51,7 @@ export function MembershipProvider({ children }) {
 
   return (
     <MembershipContext.Provider
-      value={{ memberships, activeMembership, loading, error, subscribe, cancel, reload: load }}
+      value={{ memberships, activeMembership, currentMembership, loading, error, subscribe, cancel, reload: load }}
     >
       {children}
     </MembershipContext.Provider>
