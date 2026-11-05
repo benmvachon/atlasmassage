@@ -489,17 +489,17 @@ it — that account exists to deploy the application, not to configure the serve
 These differ between environments and are **not** derivable from this repo.
 Fill in as they are established, so the next person does not have to guess.
 
-| | Production | Staging |
-|---|---|---|
-| Hostname | `atlasmassage.com` | `blorvis.com` |
-| TLS | Let's Encrypt via certbot | Cloudflare origin cert (`/etc/ssl/cloudflare/origin.pem`) |
-| Fronted by Cloudflare | — | yes (caches by extension; purge after asset fixes) |
-| nginx web root | `/var/www/atlasmassage/web` (copied build) | `/var/www/atlasmassage/apps/web/dist` (built in place) |
-| nginx site file | `/etc/nginx/sites-available/atlasmassage` | `/etc/nginx/sites-available/atlasmassage` |
+| | Production |
+|---|---|
+| Hostname | `atlasbodywork.org` (the server's previous hostname 301-redirects here) |
+| TLS | Cloudflare origin certificate, under `/etc/ssl/cloudflare/` |
+| Fronted by Cloudflare | yes (caches by extension; purge after asset fixes) |
+| nginx web root | `/var/www/atlasmassage/apps/web/dist` (built in place) |
+| nginx site file | `/etc/nginx/sites-available/atlasmassage` |
 
-Note the web roots differ: production copies `dist/` to a separate directory
-(§9), staging serves it directly out of the checkout. A `root` path copied
-between the two will silently serve nothing.
+Note the web root: this server serves `dist/` directly out of the checkout,
+not the copied `/var/www/atlasmassage/web` described in §9. A `root` path
+copied from §9 will silently serve nothing.
 
 ---
 

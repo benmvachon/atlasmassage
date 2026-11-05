@@ -50,7 +50,7 @@ export const config = {
     port: parseInt(optional('EMAIL_PORT', '587'), 10),
     user: optional('EMAIL_USER', ''),
     password: optional('EMAIL_PASSWORD', ''),
-    from: optional('EMAIL_FROM', 'noreply@atlasmassage.com'),
+    from: optional('EMAIL_FROM', 'Atlas Bodywork <hello@atlasbodywork.org>'),
   },
 
   sms: {
