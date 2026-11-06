@@ -39,12 +39,15 @@ reached real customers:
 
 ## Decision
 
-- **API version.** Keep `2024-06-20`, now a single constant
-  (`STRIPE_API_VERSION` in `services/stripeHelpers.js`). Create the webhook
-  endpoint with the same version, *and* read webhook objects through
-  helpers that accept both the old and new shapes
-  (`subscriptionIdFromInvoice`, `periodEndDate`). Belt and braces: either
-  one alone prevents defect 1.
+- **API version.** Keep `2024-06-20` for API calls, now a single constant
+  (`STRIPE_API_VERSION` in `services/stripeHelpers.js`). The webhook
+  endpoint cannot match it: the Stripe Dashboard only offers the account's
+  default (latest) version when creating one. Webhook objects are therefore
+  read through helpers that accept both the old and new shapes
+  (`subscriptionIdFromInvoice`, `periodEndDate`). Every other webhook field
+  the code reads (`id`, `metadata`, `status`, `billing_reason`,
+  `cancel_at_period_end`, `payment_status`) has the same shape in both
+  versions.
 - **No credits without a paid invoice.** Create subscriptions with
   `payment_behavior: 'error_if_incomplete'`. If the first payment fails or
   needs authentication, Stripe throws, no subscription exists, and the API
@@ -84,8 +87,8 @@ reached real customers:
 
 ### Positive
 
-- Credits are granted only against paid invoices, and renewal survives a
-  webhook endpoint on any API version.
+- Credits are granted only against paid invoices, and renewal works with a
+  webhook endpoint on the account's default API version.
 - Owners get an actionable message when a no-show charge is declined.
 - Clients get wallets and Link without the integration owning more UI.
 - Switching Stripe accounts needs no code changes.
@@ -100,8 +103,13 @@ reached real customers:
 - Pausing a membership (`POST /memberships/:id/pause`) is still local-only
   and does not pause Stripe billing.
 - Upgrading `STRIPE_API_VERSION` remains a deliberate project. Check every
-  Stripe response and webhook field the code reads against the changelog
-  first; only the fields named above have version-tolerant readers.
+  Stripe response field the code reads against the changelog first.
+- The webhook endpoint and the API client run on different versions. Any new
+  webhook field the code starts reading must be checked against both
+  versions, and read through a tolerant helper if its shape differs.
+- Webhook endpoints are tied to the account's default version at creation
+  time. If the account's default is later upgraded, existing endpoints keep
+  their version; new endpoints get the new one.
 
 ## Alternatives Considered
 

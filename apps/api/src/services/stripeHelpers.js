@@ -2,9 +2,10 @@
 
 // Every Stripe client in the API pins this version so response shapes don't
 // shift under us. Webhook payloads do NOT follow it: they use the version set
-// on the webhook endpoint in the Stripe Dashboard. Set the endpoint to this
-// same version, and keep the readers below tolerant of newer shapes in case
-// it is ever created without one.
+// on the webhook endpoint, and the Dashboard only offers the account's
+// default (latest) version there. So any webhook field whose shape differs
+// between this version and the endpoint's must be read through a tolerant
+// helper like the ones below.
 export const STRIPE_API_VERSION = '2024-06-20';
 
 // What the Payment Element may offer when saving a payment method for later
