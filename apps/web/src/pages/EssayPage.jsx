@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAsync } from '../hooks/useAsync.js';
+import { DEFAULT_TITLE } from '../hooks/usePageMeta.js';
 import { useEssayMarkdown } from '../hooks/useEssayMarkdown.js';
 import { essayService } from '../services/essayService.js';
 import { formatPublishedDate } from '../utils/essayMarkdown.js';
@@ -33,7 +34,7 @@ export default function EssayPage() {
 
   useEffect(() => {
     if (essay?.title) document.title = `${essay.title} — Atlas Bodywork`;
-    return () => { document.title = 'Atlas Bodywork'; };
+    return () => { document.title = DEFAULT_TITLE; };
   }, [essay?.title]);
 
   if (loading) {
@@ -48,10 +49,10 @@ export default function EssayPage() {
     return (
       <div className="page page--essay">
         <p className="pathology__status pathology__status--error">
-          We couldn&apos;t find that essay.
+          We couldn&apos;t find that article.
         </p>
         <p className="essay__back-wrap">
-          <Link to="/pathology" className="btn btn--outline btn--sm">All essays</Link>
+          <Link to="/articles" className="btn btn--outline btn--sm">All articles</Link>
         </p>
       </div>
     );
@@ -62,7 +63,7 @@ export default function EssayPage() {
   return (
     <div className="page page--essay">
       <article className="essay">
-        <Link to="/pathology" className="essay__back">← All essays</Link>
+        <Link to="/articles" className="essay__back">← All articles</Link>
 
         <header className="essay__header">
           <h1 className="essay__title">{essay.title}</h1>
@@ -108,7 +109,7 @@ export default function EssayPage() {
               href={essayService.pdfUrl(essay.slug)}
               download
             >
-              Download this essay as a PDF
+              Download this article as a PDF
             </a>
           )}
           <Link to="/booking" className="btn btn--outline btn--sm">Book a session</Link>

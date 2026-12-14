@@ -7,6 +7,7 @@ import PageState from '../components/PageState.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import MembershipModal from '../components/MembershipModal.jsx';
 import { membershipService } from '../services/membershipService.js';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 const BENEFITS = [
   {
@@ -31,6 +32,7 @@ function perSessionLabel(priceCents, creditsPerMonth) {
 }
 
 export default function MembershipsPage() {
+  usePageMeta('Memberships', 'Monthly massage memberships at Atlas Bodywork in Newton, MA.');
   const { user } = useAuth();
   const { currentMembership: activeMembership } = useMembership();
   const navigate = useNavigate();

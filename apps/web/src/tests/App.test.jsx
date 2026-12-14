@@ -27,7 +27,7 @@ describe('HomePage', () => {
         </MemoryRouter>
       );
     });
-    expect(screen.getByText('Therapeutic Bodywork')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /therapeutic massage in newton/i })).toBeInTheDocument();
   });
 
   it('renders the Book Now CTA link', async () => {
@@ -40,6 +40,17 @@ describe('HomePage', () => {
     });
     const link = screen.getByRole('link', { name: /book now/i });
     expect(link).toHaveAttribute('href', '/booking');
+  });
+
+  it('links the clinical articles card to /articles', async () => {
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      );
+    });
+    expect(screen.getByRole('link', { name: /read the articles/i })).toHaveAttribute('href', '/articles');
   });
 
   it('renders the configured address, phone, and email from businessService', async () => {

@@ -60,7 +60,7 @@ export default function Header() {
         >
           <NavLink to="/" end onClick={close}>Home</NavLink>
           <NavLink to="/services" onClick={close}>Services</NavLink>
-          <NavLink to="/pathology" onClick={close}>Pathology</NavLink>
+          <NavLink to="/articles" onClick={close}>Articles</NavLink>
           <NavLink to="/team" onClick={close}>Team</NavLink>
           <NavLink to="/testimonials" onClick={close}>Testimonials</NavLink>
           {/* <NavLink to="/memberships" onClick={close}>Memberships</NavLink> */}

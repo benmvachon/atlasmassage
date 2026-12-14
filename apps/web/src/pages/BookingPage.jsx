@@ -5,6 +5,7 @@ import TimeSlotPanel from '../components/TimeSlotPanel.jsx';
 import BookingModal from '../components/BookingModal.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { bookingService } from '../services/bookingService.js';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 const TIME_OF_DAY_OPTIONS = [
   { value: '',          label: 'Any time' },
@@ -16,6 +17,7 @@ const TIME_OF_DAY_OPTIONS = [
 const DEFAULT_CALENDAR = { availableDays: [], businessHours: [], therapists: [], services: [] };
 
 export default function BookingPage() {
+  usePageMeta('Book an Appointment', 'Book a massage online with Atlas Bodywork in Newton, MA.');
   const [searchParams, setSearchParams] = useSearchParams();
 
   const year           = parseInt(searchParams.get('year'),  10) || new Date().getFullYear();
@@ -91,7 +93,7 @@ export default function BookingPage() {
       <div className="booking-page__header">
         <h1 className="booking-page__title">Book an Appointment</h1>
         <p className="booking-page__subtitle">
-          It&rsquo;s quick and easy and future-you will be grateful.
+          It&rsquo;s quick and easy, and future-you will be grateful.
         </p>
       </div>
 

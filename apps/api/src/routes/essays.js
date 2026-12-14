@@ -5,7 +5,7 @@ import {
   downloadPdf,
 } from '../controllers/essayController.js';
 
-// Public, read-only pathology essay API backing /pathology.
+// Public, read-only pathology essay API backing /articles.
 const router = Router();
 
 router.get('/', listPublished);

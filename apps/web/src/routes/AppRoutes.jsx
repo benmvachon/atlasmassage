@@ -40,6 +40,7 @@ import GuestManagePage from '../pages/GuestManagePage.jsx';
 import GiftCardsPage from '../pages/GiftCardsPage.jsx';
 import GiftCardSuccessPage from '../pages/GiftCardSuccessPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
+import LegacyArticleRedirect from './LegacyArticleRedirect.jsx';
 
 export default function AppRoutes() {
   return (
@@ -49,8 +50,10 @@ export default function AppRoutes() {
         <Route path="/services" element={<ServicesPage />} />
         <Route path="/testimonials" element={<TestimonialsPage />} />
         {/* <Route path="/anatomy" element={<AnatomyPage />} /> */}
-        <Route path="/pathology" element={<PathologyPage />} />
-        <Route path="/pathology/:slug" element={<EssayPage />} />
+        <Route path="/articles" element={<PathologyPage />} />
+        <Route path="/articles/:slug" element={<EssayPage />} />
+        <Route path="/pathology" element={<LegacyArticleRedirect />} />
+        <Route path="/pathology/:slug" element={<LegacyArticleRedirect />} />
         <Route path="/team" element={<TeamPage />} />
         <Route path="/booking" element={<BookingPage />} />
         <Route path="/memberships" element={<MembershipsPage />} />

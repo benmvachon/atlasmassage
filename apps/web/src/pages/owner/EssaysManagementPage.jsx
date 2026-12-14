@@ -257,7 +257,7 @@ function EssayForm({
             pattern="[a-z0-9\-]*"
           />
           <span className="owner-label__hint">
-            /pathology/{form.slug || '…'}
+            /articles/{form.slug || '…'}
           </span>
         </label>
       </div>
@@ -290,7 +290,7 @@ function EssayForm({
           rows={3}
           value={form.summary}
           onChange={set('summary')}
-          placeholder="The teaser shown on the /pathology index."
+          placeholder="The teaser shown on the /articles index."
         />
       </label>
 
@@ -325,7 +325,7 @@ function EssayForm({
             onChange={e => setForm(f => ({ ...f, isPublished: e.target.checked }))}
           />
           <span className="owner-toggle__label">
-            Published — visible at /pathology
+            Published — visible at /articles
           </span>
         </label>
 
@@ -403,7 +403,7 @@ function EssayRow({ essay, index, total, onEdit, onDelete, onMove, reordering })
       <td>
         <span className="essay-table__title">{essay.title}</span>
         {essay.subtitle && <span className="essay-table__subtitle">{essay.subtitle}</span>}
-        <span className="essay-table__slug">/pathology/{essay.slug}</span>
+        <span className="essay-table__slug">/articles/{essay.slug}</span>
       </td>
 
       <td className="essay-table__pdf">
@@ -511,7 +511,7 @@ export default function EssaysManagementPage() {
           <div>
             <p className="owner-section__meta">
               {essays.length} total · {published} published · shown at{' '}
-              <a href="/pathology" target="_blank" rel="noreferrer">/pathology</a>
+              <a href="/articles" target="_blank" rel="noreferrer">/articles</a>
             </p>
           </div>
           <button

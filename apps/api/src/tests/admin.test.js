@@ -238,6 +238,32 @@ describe('PUT /api/v1/admin/business/hours/:dayOfWeek', () => {
   });
 });
 
+// ── GET /business/services (public) ─────────────────────────────────────────
+
+describe('GET /api/v1/business/services', () => {
+  it('returns only active services, shortest first, without Stripe or admin fields', async () => {
+    mockBusiness.getServices.mockResolvedValue([
+      { ...SERVICES[0], id: 'svc-90', name: 'Long', duration_minutes: 90, price_cents: 21000, stripe_price_id: 'price_x' },
+      { ...SERVICES[0], id: 'svc-off', is_active: false },
+      { ...SERVICES[0], stripe_price_id: 'price_y' },
+    ]);
+
+    const res = await request(app).get('/api/v1/business/services');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual([
+      { id: 'svc-1', name: 'Swedish Massage', description: 'Relaxing', durationMinutes: 60, priceCents: 9000 },
+      { id: 'svc-90', name: 'Long', description: 'Relaxing', durationMinutes: 90, priceCents: 21000 },
+    ]);
+  });
+
+  it('passes repository errors to the error handler', async () => {
+    mockBusiness.getServices.mockRejectedValue(new Error('db down'));
+    const res = await request(app).get('/api/v1/business/services');
+    expect(res.status).toBe(500);
+  });
+});
+
 // ── Scheduling settings ─────────────────────────────────────────────────────
 
 describe('GET /api/v1/admin/business/scheduling-settings', () => {

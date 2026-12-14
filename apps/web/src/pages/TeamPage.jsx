@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../services/api.js';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 export default function TeamPage() {
+  usePageMeta('Our Team', 'Meet the licensed massage therapists at Atlas Bodywork in Newton, MA.');
   const [therapists, setTherapists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -22,7 +24,7 @@ export default function TeamPage() {
       <div className="team__intro">
         <h1 className="team__heading">Meet Our Team</h1>
         <p className="team__tagline">
-          Our licensed massage therapists bring expertise, care, and intention to every session.
+          Our therapists take a clinical, assessment-first approach to pain and performance.
         </p>
       </div>
 

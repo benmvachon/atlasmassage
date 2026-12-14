@@ -147,9 +147,9 @@ Three rules when touching clinical data:
 - Call `recordAudit()` from `services/auditService.js` on every PHI read, write, and creation. **Never pass record contents** in `oldData`/`newData` — identifiers only.
 - `scripts/backup.sh` fails closed without `BACKUP_AGE_RECIPIENT`. Never "fix" that by removing the check; the private key is intentionally off-server.
 
-### Essays / Pathology
+### Essays / Articles
 
-Long-form clinical essays published at `/pathology` (index) and `/pathology/:slug` (reader). Body content is Markdown in the `essays` table; the downloadable PDF is a separately uploaded file. The two are independent by design — editing the Markdown does not regenerate the PDF. See `docs/adr/ADR-0013-essay-publishing.md`.
+Long-form clinical essays published at `/articles` (index) and `/articles/:slug` (reader); the old `/pathology` URLs redirect there. Body content is Markdown in the `essays` table; the downloadable PDF is a separately uploaded file. The two are independent by design — editing the Markdown does not regenerate the PDF. See `docs/adr/ADR-0013-essay-publishing.md`.
 
 `apps/web/src/utils/essayMarkdown.js` is the single renderer for both the public reader and the dashboard preview. Beyond plain Markdown it supports `[^N]` citation markers linked to the ordered list under a `## References` heading. Output is sanitized with DOMPurify.
 

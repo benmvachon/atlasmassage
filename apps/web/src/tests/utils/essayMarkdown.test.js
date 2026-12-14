@@ -42,8 +42,8 @@ describe('renderEssayMarkdown', () => {
   });
 
   it('de-duplicates ids when two headings share a title', () => {
-    const { headings } = renderEssayMarkdown('## Pathology\n\na\n\n### Pathology\n\nb');
-    expect(headings.map(h => h.id)).toEqual(['pathology', 'pathology-2']);
+    const { headings } = renderEssayMarkdown('## Articles\n\na\n\n### Articles\n\nb');
+    expect(headings.map(h => h.id)).toEqual(['articles', 'articles-2']);
   });
 
   it('turns [^n] into a superscript link to the matching reference', () => {

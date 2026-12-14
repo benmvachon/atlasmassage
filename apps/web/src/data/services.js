@@ -10,9 +10,9 @@ export const LEFT_SERVICES = [
       'Slow, sustained pressure reaches the deeper layers of muscle and connective tissue, releasing chronic tension and restrictions.',
   },
   {
-    name: 'Kinesiotaping',
+    name: 'Kinesiology Taping',
     description:
-      'Flexible elastic tape gently elevates skin layers to stimulate circulatory flow, easing tension and reinforcing fatigued muscles.',
+      'Flexible elastic tape supports fatigued muscles and helps ease tension between sessions.',
   },
 ];
 
@@ -25,12 +25,12 @@ export const RIGHT_SERVICES = [
   {
     name: 'Assisted Stretching',
     description:
-      'Your therapist guides each stretch to the end of your comfortable range, improving mobility.',
+      'Your therapist guides each stretch to the end of your comfortable range to improve mobility. Useful for runners, desk workers, and anyone regaining range of motion after an injury.',
   },
   {
     name: 'Trigger Point Therapy',
     description:
-      'Concentrated pressure on hyperirritable muscle spots interrupts the pain-spasm cycle at its source, to resolve referred pain patterns.',
+      'Focused pressure on sensitive spots in the muscle can help ease local and referred pain.',
   },
 ];
 

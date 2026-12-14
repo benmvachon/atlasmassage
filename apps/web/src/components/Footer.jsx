@@ -7,8 +7,8 @@ export default function Footer() {
         <p className="footer__copy">&copy; {new Date().getFullYear()} Atlas Bodywork, LLC. All rights reserved.</p>
         <nav className="footer__nav" aria-label="Footer navigation">
           {/* <Link to="/anatomy">Anatomy</Link> */}
-          <Link to="/booking">Book</Link>
-          <Link to="/login">Login</Link>
+          <Link to="/booking">Book Now</Link>
+          <Link to="/login">Sign in</Link>
         </nav>
       </div>
     </footer>

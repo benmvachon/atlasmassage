@@ -5,4 +5,5 @@ export const businessService = {
   getContactInfo: () => api.get('/business/contact-info'),
   getTravelSettings: () => api.get('/business/travel-settings'),
   getServiceArea: () => api.get('/business/service-area'),
+  getServices: () => api.get('/business/services'),
 };

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { giftCardService } from '../services/giftCardService.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 const PRESET_AMOUNTS = [150, 200, 250, 300];
 
 export default function GiftCardsPage() {
+  usePageMeta('Gift Cards', 'Buy an Atlas Bodywork massage gift card online, delivered by email.');
   const { user } = useAuth();
 
   const [selectedAmount, setSelectedAmount] = useState(150);

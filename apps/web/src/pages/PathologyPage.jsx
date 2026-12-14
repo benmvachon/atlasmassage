@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom';
 import { useAsync } from '../hooks/useAsync.js';
 import { essayService } from '../services/essayService.js';
 import { formatPublishedDate } from '../utils/essayMarkdown.js';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 function EssayCard({ essay }) {
   const published = formatPublishedDate(essay.published_at);
-  const href = `/pathology/${essay.slug}`;
+  const href = `/articles/${essay.slug}`;
 
   return (
     <li className="essay-card">
@@ -39,7 +40,7 @@ function EssayCard({ essay }) {
         </p>
 
         <div className="essay-card__actions">
-          <Link to={href} className="btn btn--primary btn--sm">Read essay</Link>
+          <Link to={href} className="btn btn--primary btn--sm">Read article</Link>
           {essay.pdf_path && (
             <a
               className="btn btn--outline btn--sm"
@@ -56,20 +57,21 @@ function EssayCard({ essay }) {
 }
 
 export default function PathologyPage() {
+  usePageMeta('Clinical Articles', 'Referenced articles by Atlas Bodywork therapists on common conditions such as low back pain, headaches and IT band syndrome.');
   const { data: essays, loading, error } = useAsync(() => essayService.list(), []);
 
   return (
     <div className="page page--pathology">
-      {loading && <p className="pathology__status">Loading essays…</p>}
+      {loading && <p className="pathology__status">Loading articles</p>}
       {error && (
         <p className="pathology__status pathology__status--error">
-          Unable to load essays. Please try again later.
+          Unable to load articles. Please try again later.
         </p>
       )}
 
       {!loading && !error && (
         essays?.length === 0 ? (
-          <p className="pathology__status">No essays published yet — check back soon.</p>
+          <p className="pathology__status">No articles published yet — check back soon.</p>
         ) : (
           <ul className="pathology__list">
             {essays.map(essay => <EssayCard key={essay.id} essay={essay} />)}

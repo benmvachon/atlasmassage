@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api.js';
+import { usePageMeta } from '../hooks/usePageMeta.js';
 
 function Stars({ rating }) {
   if (!rating) return null;
@@ -11,6 +12,7 @@ function Stars({ rating }) {
 }
 
 export default function TestimonialsPage() {
+  usePageMeta('Testimonials', 'What clients say about massage therapy at Atlas Bodywork in Newton, MA.');
   const [testimonials, setTestimonials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
