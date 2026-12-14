@@ -83,44 +83,186 @@ LOG_LEVEL=warn
 
 ## 5. Stripe Setup
 
-**In the Stripe dashboard (make sure you're in Live mode, not Test):**
+The rules behind the integration are in
+`docs/adr/ADR-0016-stripe-billing-integration.md`. Do everything below in the
+Stripe Dashboard with **Live mode** selected (the sandbox/test toggle off).
 
-1. Go to **Products → Add Product** and create your three membership plans:
-   - Essentials — $120/month recurring
-   - Wellness — $200/month recurring
-   - Unlimited — $360/month recurring
-2. Copy each **Price ID** (starts with `price_live_...`)
-3. Go to **Developers → API keys** and copy your **Secret key** (`sk_live_...`) and **Publishable key** (`pk_live_...`)
-4. Go to **Developers → Webhooks → Add endpoint**:
-   - URL: `https://atlasmassage.com/api/v1/payments/webhook`
-   - Events to listen for: `payment_intent.succeeded`, `payment_intent.payment_failed`, `invoice.payment_succeeded`, `customer.subscription.deleted`
-   - Copy the **Signing secret** (`whsec_...`)
+### 5.1 Account and public details (Settings → Business)
 
-Update `.env`:
+1. Clear any open verification requests on the account home page and confirm
+   payouts are enabled to the business checking account. A new account's first
+   payout typically arrives 7–14 days after its first charge.
+2. **Statement descriptor:** set something clients recognize on their card
+   statement, e.g. `ATLAS BODYWORK`. An unfamiliar descriptor is a common cause
+   of disputes.
+3. **Public details:** support email, support phone, and website
+   (`https://atlasbodywork.org`). These appear on receipts and Checkout.
+4. **Branding:** logo, icon, brand and accent colors. Used by the gift card
+   Checkout page and by email receipts.
+5. Turn on two-factor authentication for every Dashboard user
+   (Settings → Team and security).
+
+### 5.2 Customer emails and subscription recovery
+
+1. **Settings → Emails (Customer emails):** turn on receipts for successful
+   payments and for refunds.
+2. **Settings → Billing → Revenue recovery:** turn on Smart Retries and the
+   failed-payment emails to customers.
+3. Choose what happens after the final retry. Prefer **cancel the
+   subscription**: Stripe sends `customer.subscription.deleted` and the app marks
+   the membership `cancelled`. "Leave past due" also works, but the membership
+   then stays `past_due` with credits frozen until someone cancels it.
+
+Membership products and prices are **not** created by hand. `ensurePlanPrice`
+creates the live product and price the first time someone subscribes to a plan,
+and the production seed carries no Stripe IDs.
+
+### 5.3 Payment methods (Settings → Payment methods)
+
+1. Make sure **Cards** and **Link** are enabled. The booking and membership
+   modals request exactly `card` and `link` (ADR-0016); Apple Pay and Google Pay
+   ride on `card`.
+2. **Payment method domains:** add `atlasbodywork.org` (and `www.atlasbodywork.org`
+   if it serves the site). In live mode, Apple Pay does not appear in the Payment
+   Element until the domain is registered.
+3. Gift card purchases use Stripe Checkout without a fixed method list, so every
+   method enabled on this page (Cash App Pay, Klarna, Affirm, …) is offered
+   there. Checkout handles redirects, so that is safe; disable anything you do
+   not want to offer.
+4. Sales tax: whether massage services are taxable depends on the state. If they
+   are, evaluate Stripe Tax; otherwise nothing to do.
+
+### 5.4 Webhook endpoint (Developers → Webhooks → Add endpoint)
+
+- URL: `https://atlasbodywork.org/api/v1/payments/webhook`
+- Leave the API version at the account default. The code reads webhook objects
+  through version-tolerant helpers (ADR-0016), so do not try to match
+  `STRIPE_API_VERSION`.
+- Subscribe to **all seven** events handled in
+  `apps/api/src/services/paymentService.js`:
+
+  | Event | What breaks without it |
+  |---|---|
+  | `payment_intent.succeeded` | Payments stay pending; prepaid bookings never confirm |
+  | `payment_intent.payment_failed` | Failed payments are never marked failed |
+  | `invoice.payment_succeeded` | Monthly membership credits never renew |
+  | `invoice.payment_failed` | Memberships never move to `past_due` |
+  | `customer.subscription.updated` | Status and cancel-at-period-end drift from Stripe |
+  | `customer.subscription.deleted` | Cancelled memberships stay active |
+  | `checkout.session.completed` | **Purchased gift cards never activate** |
+
+- Copy the **Signing secret** (`whsec_...`).
+
+### 5.5 API keys (Developers → API keys)
+
+1. Copy the **Publishable key** (`pk_live_...`).
+2. For the server, prefer a **restricted key** (`rk_live_...`) over the full
+   secret key. The code calls these resources, so grant **Write** on each:
+   Customers, PaymentIntents, PaymentMethods, SetupIntents, Subscriptions,
+   Products, Prices, and Checkout Sessions. Leave everything else at None. If a
+   new Stripe call is added later, the key needs that permission too; a missing
+   permission fails with a `permission_error`.
+
+### 5.6 Connect the app to live mode
+
+Server `.env`:
 
 ```env
-STRIPE_SECRET_KEY=sk_live_...
+STRIPE_SECRET_KEY=rk_live_...     # or sk_live_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 ```
 
-**Update the production seed** with the real live Price IDs — the file currently has placeholder IDs from a test account.
-Edit `apps/api/src/database/production-seed.js` lines 57–73:
+Frontend, in `apps/web/.env.production`:
 
-```js
-const MEMBERSHIP_PLANS = [
-  { ..., stripePriceId: 'price_live_...' },   // Essentials
-  { ..., stripePriceId: 'price_live_...' },   // Wellness
-  { ..., stripePriceId: 'price_live_...' },   // Unlimited
-];
+```env
+VITE_STRIPE_PUBLISHABLE_KEY=pk_live_...
 ```
 
-**Also update the frontend** — locate the Stripe publishable key and set it to your live key:
+Vite inlines this at **build time**: rebuild the frontend (§9) after changing
+it; restarting the API does not pick it up. `apps/web/.env` holds the test key
+for local development; leave it alone.
 
-```bash
-grep -r "pk_test\|VITE_STRIPE" /var/www/atlasmassage/apps/web/src
-```
+If the production database ever held IDs from the sandbox or another Stripe
+account, run `scripts/reset-stripe-ids.sql` once after switching keys. It is
+destructive (deletes saved cards, cancels Stripe-billed memberships), so only do
+this when nothing in the old account is real.
 
-If it's in a Vite env file, set `VITE_STRIPE_PUBLISHABLE_KEY=pk_live_...` in `apps/web/.env.production`.
+Then restart the API (`pm2 restart atlas-api`).
+
+### 5.7 Live smoke test
+
+With a real card of your own:
+
+1. Book an appointment that takes payment.
+2. Buy a $5 gift card, and confirm it shows as active.
+3. Sign up for the cheapest membership, and confirm credits are granted.
+4. In Developers → Webhooks → (endpoint) → Event deliveries, confirm every
+   delivery returned `200`.
+5. Refund the payments, and cancel the membership in the app.
+
+### 5.8 In-person payments with a Stripe reader
+
+The web app has no Terminal integration, so the simplest route is a reader that
+runs Stripe's own no-code app (**standalone mode**). Charges land in the same
+Stripe balance and payouts as online payments.
+
+**Choosing hardware** (US):
+
+| Option | Code needed | Notes |
+|---|---|---|
+| **Stripe Reader S700** (WiFi) / **S710** (adds cellular) | None, via standalone mode | Recommended. Countertop or handheld touchscreen, on-reader tipping, chip/tap/swipe |
+| Stripe Terminal app with Tap to Pay on a compatible iPhone or Android phone | None | No hardware to buy; contactless cards and wallets only (no chip insert or swipe), no on-reader tipping |
+| BBPOS WisePOS E, Stripe Reader M2 | Yes (SDK or server-driven integration) | Do not buy these unless the app gains a Terminal integration |
+
+**Setup walkthrough (S700/S710):**
+
+1. **Order:** Dashboard → Terminal → **Shop**
+   (`https://dashboard.stripe.com/terminal/shop`). Add the S700 or S710; the
+   dock is worth it for countertop use. At checkout you can pre-select a
+   Location, which registers the reader automatically when it ships. If you do,
+   skip step 4.
+2. **Create a Location:** Terminal → **Locations** → add one with the studio's
+   address. Every reader must belong to a location.
+3. **Power up and connect:** plug in the supplied USB-C cable and power adapter
+   (use Stripe's; it needs 12W) and hold the power button. To join WiFi, swipe
+   right from the left edge → **Settings** → enter the admin passcode `07139`
+   (Stripe's published default) → **Wi-Fi settings**. Leave the reader plugged
+   in and powered on overnight; that is when it installs required software
+   updates.
+4. **Register:** an unregistered reader shows a pairing code on screen (or
+   generate one under the reader's admin **Settings**). In the Dashboard:
+   Terminal → **Readers** → **Register reader** → enter the code → name it
+   (e.g. `Front desk`) → assign the Location → **Register**. Registering by
+   serial number or order number from the same page also works.
+5. **Enable standalone mode:** Terminal → Readers → **Settings** (the
+   configuration editor; choose **All** if it only shows *Mobile app*) →
+   **Ready-made apps** → **Standalone mode** → turn on **Enabled** →
+   **Apply changes**. Here you can also configure tipping and require a
+   passcode for on-reader refunds. Turn on the refund passcode, because the
+   reader sits where clients can reach it.
+6. **Reboot the reader.** It comes back in standalone mode.
+7. **Test with a real card:** tap the splash screen, enter `$1.00`, pay, then
+   refund it on the reader or from the Dashboard (Payments).
+
+**Taking a payment:** tap the splash screen → enter the amount (use `+` for
+multiple line items) → optionally add a note → the client taps, inserts, or
+swipes. After a successful payment the client is offered an email receipt.
+Refund on the reader (passcode), or from Payments in the Dashboard.
+
+**How it relates to the app:**
+
+- In-person charges are **not** linked to appointments. The webhook receives
+  `payment_intent.succeeded` for them, finds no matching payment and no
+  `appointmentId` in metadata, and ignores them. Mark the appointment's status
+  in the owner dashboard yourself.
+- Put the client name or appointment date in the reader's **note** field. It is
+  stored on the PaymentIntent as `metadata.x_terminal_standalone_note` and makes
+  reconciliation possible later.
+- Memberships, membership credits, and gift card redemption are online-only.
+  Standalone mode cannot redeem a gift card balance or save a card for
+  no-show fees.
+- Standalone mode needs internet access. It has no offline mode.
+- Receipts from the reader are card-payment confirmations, not tax invoices.
 
 ---
 
@@ -350,8 +492,6 @@ curl https://atlasmassage.com/health
 # Public API endpoint
 curl https://atlasmassage.com/api/v1/services
 
-# Test Stripe webhook delivery (requires Stripe CLI)
-stripe listen --forward-to https://atlasmassage.com/api/v1/payments/webhook
 ```
 
 Log monitoring:
@@ -360,6 +500,9 @@ Log monitoring:
 pm2 logs atlas-api --lines 50
 tail -f /var/log/atlasmassage/api-error.log
 ```
+
+Stripe webhook delivery: Developers → Webhooks → (endpoint) → Event deliveries
+should show `200` for every event from the §5.7 smoke test.
 
 ---
 
@@ -508,11 +651,14 @@ copied from §9 will silently serve nothing.
 | Item | Location |
 |---|---|
 | Change owner account passwords | First login after seed |
-| Stripe Price IDs updated (live mode) | `apps/api/src/database/production-seed.js:57–73` |
-| Stripe publishable key set (live mode) | `apps/web/.env.production` |
+| Stripe statement descriptor, public details, branding set | §5.1 |
+| Stripe receipts, Smart Retries, final-retry action configured | §5.2 |
+| Payment method domain `atlasbodywork.org` registered | §5.3 |
+| Live keys in server `.env` and `apps/web/.env.production`, frontend rebuilt | §5.6 |
+| Live smoke test passed and refunded | §5.7 |
 | Sender domain verified in SMTP provider | Provider dashboard |
 | Twilio phone number purchased | Twilio console |
-| Stripe webhook endpoint registered | Stripe → Developers → Webhooks |
+| Stripe webhook endpoint registered with all 7 events | §5.4 |
 | TLS cert auto-renewal confirmed | `sudo certbot renew --dry-run` |
 | PM2 startup init service registered | Output of `pm2 startup` |
 | `/headshots/` and `/essays/images/` location blocks present | §11.1 |
