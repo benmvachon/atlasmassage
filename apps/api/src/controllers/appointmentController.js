@@ -18,6 +18,7 @@ import { validateAddress } from '../services/addressValidationService.js';
 import { isWithinServiceArea } from '../services/travelDistanceService.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { recordAudit, AuditAction, AuditEntity } from '../services/auditService.js';
+import { queueCalendarSync } from '../services/calendarSyncService.js';
 import { config } from '../config/index.js';
 import { logger } from '../logging/logger.js';
 
@@ -297,6 +298,8 @@ export async function createAppointment(req, res, next) {
           logger.error('notification_error', { appointmentId: appointment.id, message: err.message });
         });
 
+        queueCalendarSync(appointment.id);
+
         return res.status(201).json({ success: true, data: { appointment, clientSecret: null } });
       }
     }
@@ -345,6 +348,8 @@ export async function createAppointment(req, res, next) {
             logger.error('notification_error', { appointmentId: appointment.id, message: err.message });
           });
 
+          queueCalendarSync(appointment.id);
+
           return res.status(201).json({ success: true, data: { appointment, clientSecret: null } });
         }
       }
@@ -367,6 +372,8 @@ export async function createAppointment(req, res, next) {
     new NotificationService(getPool()).sendBookingConfirmation(appointment.id).catch(err => {
       logger.error('notification_error', { appointmentId: appointment.id, message: err.message });
     });
+
+    queueCalendarSync(appointment.id);
 
     res.status(201).json({ success: true, data: { appointment, clientSecret } });
   } catch (err) {
@@ -420,6 +427,8 @@ export async function confirmAppointment(req, res, next) {
     new NotificationService(getPool()).sendBookingConfirmation(req.params.id).catch(err => {
       logger.error('notification_error', { appointmentId: req.params.id, message: err.message });
     });
+
+    queueCalendarSync(req.params.id);
 
     res.json({ success: true, data: { appointment: updated } });
   } catch (err) {
@@ -496,6 +505,7 @@ export async function cancelAppointment(req, res, next) {
     }
 
     const updated = await apptRepo.updateStatus(req.params.id, 'cancelled');
+    queueCalendarSync(req.params.id);
 
     // Restore any gift card balance that was applied to this appointment
     new GiftCardService(getPool()).giftCards
@@ -557,6 +567,7 @@ export async function rescheduleAppointment(req, res, next) {
       therapistId: targetTherapistId,
       bedId: bed?.id ?? null,
     });
+    queueCalendarSync(appt.id);
     res.json({ success: true, data: { appointment: updated } });
   } catch (err) {
     next(err);
@@ -576,6 +587,7 @@ export async function completeAppointment(req, res, next) {
     }
 
     const updated = await apptRepo.updateStatus(req.params.id, 'completed');
+    queueCalendarSync(req.params.id);
 
     const notifSvc = new NotificationService(getPool());
     notifSvc.sendFeedbackRequest(req.params.id).catch(err => {

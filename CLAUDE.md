@@ -80,7 +80,7 @@ Key middleware in `apps/api/src/middleware/auth.js`:
 
 ### Database
 
-PostgreSQL via `pg` pool. Sequential SQL migration files in `apps/api/src/database/migrations/` (currently `001`–`059`; `057`–`058` live on the unmerged `feat/crm-contacts-and-sequences` branch). The migration runner tracks applied files in a `schema_migrations` table. Monetary values are stored as integer cents; primary keys are UUIDs.
+PostgreSQL via `pg` pool. Sequential SQL migration files in `apps/api/src/database/migrations/` (currently `001`–`060`; `057`–`058` live on the unmerged `feat/crm-contacts-and-sequences` branch). The migration runner tracks applied files in a `schema_migrations` table. Monetary values are stored as integer cents; primary keys are UUIDs.
 
 ### Sass
 
@@ -96,7 +96,7 @@ import { jest } from '@jest/globals';
 
 ## ADRs
 
-`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0017** (ADR-0015 is taken by the unmerged `feat/crm-contacts-and-sequences` branch). Never reuse or renumber; supersede with a new ADR instead.
+`docs/adr/` contains the authoritative record of every major architectural decision. Before changing the tech stack, a design pattern used across modules, or any trade-off a future developer would question, read the relevant ADR and create a new one if your change supersedes it. The next ADR number is **ADR-0018** (ADR-0015 is taken by the unmerged `feat/crm-contacts-and-sequences` branch). Never reuse or renumber; supersede with a new ADR instead.
 
 ## Scaffolding origin
 
@@ -156,6 +156,14 @@ Long-form clinical essays published at `/pathology` (index) and `/pathology/:slu
 PDFs are served by `GET /api/v1/essays/:slug/pdf` (published-only, readable filename), **not** by `express.static` — only `apps/api/public/essays/images` is static.
 
 Hero images are uploaded via `POST /admin/essays/:id/hero-image` (JPEG/PNG/WebP, 8 MB), which replaces and deletes the previous file. `published_at` is owner-editable: the dashboard sends `YYYY-MM-DD`, the API anchors it to midnight UTC, and the client formats it back in UTC — keep both halves in UTC or the date shifts a day for western readers.
+
+### Google Calendar sync
+
+Bookings are mirrored one-way into a single shared Google Calendar via a service account. See `docs/adr/ADR-0017-google-calendar-sync.md`.
+
+- After changing an appointment, call `queueCalendarSync(id)` from `services/calendarSyncService.js`. Any SQL that modifies `appointments` must also bump `updated_at`, otherwise the 5-minute `calendarSyncWorker` sweep never sees the change.
+- `findForCalendarSync()` is the only query that feeds events. Never add notes or clinical columns to it.
+- Off unless both `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` are set.
 
 ## Environment variables
 

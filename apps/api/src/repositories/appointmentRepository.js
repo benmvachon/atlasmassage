@@ -481,6 +481,56 @@ export class AppointmentRepository {
     return rows[0] ?? null;
   }
 
+  // ── Google Calendar sync (ADR-0017) ────────────────────────────────────────
+  // Selects only what the calendar event shows. Never add intake, notes, or
+  // other clinical columns here — this row leaves our system.
+  async findForCalendarSync(id) {
+    const { rows } = await this.pool.query(
+      `SELECT a.id, a.status, a.scheduled_at, a.duration_minutes,
+              a.updated_at, a.calendar_synced_at,
+              s.name AS service_name,
+              th.first_name AS therapist_first_name,
+              th.last_name  AS therapist_last_name,
+              COALESCE(cl.first_name || ' ' || cl.last_name, a.guest_name) AS client_name,
+              COALESCE(cl.phone, a.guest_phone) AS client_phone,
+              CASE WHEN a.guest_address_line1 IS NOT NULL
+                THEN concat_ws(', ', a.guest_address_line1, a.guest_address_line2, a.guest_city,
+                               concat_ws(' ', a.guest_state, a.guest_zip))
+                WHEN cl.address_line1 IS NOT NULL
+                THEN concat_ws(', ', cl.address_line1, cl.address_line2, cl.city,
+                               concat_ws(' ', cl.state, cl.zip))
+              END AS location
+       FROM appointments a
+       JOIN services s    ON s.id = a.service_id
+       JOIN users th      ON th.id = a.therapist_id
+       LEFT JOIN users cl ON cl.id = a.client_id
+       WHERE a.id = $1`,
+      [id]
+    );
+    return rows[0] ?? null;
+  }
+
+  // Deliberately does not touch updated_at: `version` is the updated_at value
+  // that was pushed, so a concurrent edit still leaves the row out of sync.
+  async markCalendarSynced(id, version) {
+    await this.pool.query(
+      'UPDATE appointments SET calendar_synced_at = $2 WHERE id = $1',
+      [id, version]
+    );
+  }
+
+  async listCalendarUnsynced(limit = 100) {
+    const { rows } = await this.pool.query(
+      `SELECT id FROM appointments
+       WHERE calendar_synced_at IS DISTINCT FROM updated_at
+         AND scheduled_at >= NOW() - INTERVAL '1 day'
+       ORDER BY scheduled_at
+       LIMIT $1`,
+      [limit]
+    );
+    return rows.map(r => r.id);
+  }
+
   async updateStripePaymentMethodId(id, stripePaymentMethodId) {
     const { rows: [appt] } = await this.pool.query(
       `UPDATE appointments SET stripe_payment_method_id = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,

@@ -45,6 +45,13 @@ export const config = {
     distanceMatrixApiKey: optional('GOOGLE_DISTANCE_MATRIX_API_KEY', ''),
   },
 
+  // One-way booking mirror into a shared Google Calendar (ADR-0017).
+  // Disabled unless both are set.
+  googleCalendar: {
+    calendarId: optional('GOOGLE_CALENDAR_ID', ''),
+    keyFile: optional('GOOGLE_SERVICE_ACCOUNT_KEY_FILE', ''),
+  },
+
   email: {
     host: optional('EMAIL_HOST', ''),
     port: parseInt(optional('EMAIL_PORT', '587'), 10),

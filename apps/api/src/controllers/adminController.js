@@ -11,6 +11,7 @@ import { TransferRequestRepository } from '../repositories/transferRequestReposi
 import { UserRepository } from '../repositories/userRepository.js';
 import { MembershipService } from '../services/membershipService.js';
 import { PaymentService } from '../services/paymentService.js';
+import { queueCalendarSync } from '../services/calendarSyncService.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 function getStripe() {
@@ -407,6 +408,7 @@ export async function updateAppointmentStatus(req, res, next) {
     }
     const appt = await repos().appointment.updateStatus(req.params.id, status);
     if (!appt) throw new AppError('Appointment not found', 404, 'NOT_FOUND');
+    queueCalendarSync(appt.id);
     res.json({ success: true, data: appt });
   } catch (err) {
     next(err);
@@ -557,6 +559,7 @@ export async function approveTransferRequest(req, res, next) {
     }
     const result = await repos().transfer.approve(req.params.id, toTherapistId, req.user.sub);
     if (!result) throw new AppError('Transfer request not found or already resolved', 404, 'NOT_FOUND');
+    queueCalendarSync(result.appointment_id);
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);

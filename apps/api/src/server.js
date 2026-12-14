@@ -3,16 +3,19 @@ import { config } from './config/index.js';
 import { logger } from './logging/logger.js';
 import { closePool } from './database/pool.js';
 import { startReminderWorker } from './workers/reminderWorker.js';
+import { startCalendarSyncWorker } from './workers/calendarSyncWorker.js';
 
 const server = app.listen(config.port, () => {
   logger.info('server_started', { port: config.port, env: config.env });
 });
 
 const reminderInterval = startReminderWorker();
+const calendarSyncInterval = startCalendarSyncWorker();
 
 async function shutdown(signal) {
   logger.info('shutdown_signal', { signal });
   clearInterval(reminderInterval);
+  if (calendarSyncInterval) clearInterval(calendarSyncInterval);
   server.close(async () => {
     await closePool();
     logger.info('server_stopped');
